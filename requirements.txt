@@ -1,0 +1,33 @@
+# ── GUI ──────────────────────────────────────────────────────────────────────
+customtkinter>=5.2.2          # MIT
+
+# ── OCR ──────────────────────────────────────────────────────────────────────
+rapidocr-onnxruntime>=1.3.10  # Apache 2.0
+opencv-python-headless>=4.9   # Apache 2.0
+
+# ── Core PDF operations ───────────────────────────────────────────────────────
+pypdf>=4.2.0                  # BSD
+
+# ── Image handling ────────────────────────────────────────────────────────────
+Pillow>=10.3.0                # HPND (permissive, commercial-friendly)
+
+# ── PDF rendering (PDF → Images / preview / PDF → PPTX) ──────────────────────
+pypdfium2>=4.30.0             # Apache 2.0 / BSD-3-Clause
+
+# ── PDF report generation (OCR searchable PDF, watermarks) ────────────────────
+reportlab>=4.0                # BSD
+
+# ── Conversions ───────────────────────────────────────────────────────────────
+weasyprint>=62.0              # BSD           — HTML → PDF
+pdfplumber>=0.11.0            # MIT           — PDF text/table extraction
+python-docx>=1.0.0            # MIT           — .docx generation
+openpyxl>=3.1.2               # MIT           — .xlsx generation
+python-pptx>=0.6.23           # MIT           — .pptx generation
+pandas>=2.2.0                 # BSD           — table data handling
+
+# ── Windows Office COM automation (optional) ──────────────────────────────────
+pywin32>=306                  # PSF           — Office → PDF (Windows only)
+
+# ── Packaging ─────────────────────────────────────────────────────────────────
+tkinterdnd2>=0.3.0            # MIT           — drag-and-drop file loading
+pyinstaller>=6.6.0            # GPL with bootloader exception (build-time only)
