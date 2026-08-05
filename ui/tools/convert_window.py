@@ -54,6 +54,10 @@ def _conversion_window(
 
     ctk.CTkButton(file_frame, text="Browse", width=80, command=_browse).pack(side="right")
 
+    # Drag-and-drop
+    from utils.dnd import enable_drop
+    enable_drop(file_frame, lambda path: file_var.set(path))
+
     progress = ctk.CTkProgressBar(win)
     progress.pack(padx=16, pady=8, fill="x")
     progress.set(0)
@@ -72,8 +76,11 @@ def _conversion_window(
             messagebox.showwarning("No file", f"Select a valid {input_label.lower()}.", parent=win)
             return
         default_name = Path(src).stem + output_ext
+        from utils.config import get as cfg_get
+        _init_dir = cfg_get("default_output_dir", "") or None
         out = filedialog.asksaveasfilename(parent=win, title="Save As",
                                            initialfile=default_name,
+                                           initialdir=_init_dir,
                                            defaultextension=output_ext,
                                            filetypes=output_filetypes)
         if not out:

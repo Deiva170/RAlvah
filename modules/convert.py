@@ -43,8 +43,99 @@ def html_to_pdf(
 
 
 # ---------------------------------------------------------------------------
-# PDF → DOCX  (pdfplumber + python-docx, no PyMuPDF)
+# PDF → DOCX  (pdfplumber + python-docx + pypdfium2 for images)
 # ---------------------------------------------------------------------------
+
+def _group_words_into_lines(words: list[dict], tolerance: float = 3.0) -> list[list[dict]]:
+    """Group pdfplumber words into lines by Y-coordinate proximity."""
+    if not words:
+        return []
+    sorted_words = sorted(words, key=lambda w: (round(float(w["top"]) / tolerance), float(w["x0"])))
+    lines: list[list[dict]] = []
+    current_line: list[dict] = [sorted_words[0]]
+    current_top = float(sorted_words[0]["top"])
+
+    for w in sorted_words[1:]:
+        if abs(float(w["top"]) - current_top) <= tolerance:
+            current_line.append(w)
+        else:
+            lines.append(current_line)
+            current_line = [w]
+            current_top = float(w["top"])
+    if current_line:
+        lines.append(current_line)
+    return lines
+
+
+def _line_text(words: list[dict]) -> str:
+    """Reconstruct a text line from word dicts, preserving spacing."""
+    if not words:
+        return ""
+    sorted_w = sorted(words, key=lambda w: float(w["x0"]))
+    parts: list[str] = []
+    for i, w in enumerate(sorted_w):
+        if i > 0:
+            gap = float(w["x0"]) - float(sorted_w[i - 1]["x1"])
+            if gap > float(w.get("size", 10)) * 0.4:
+                parts.append("  ")  # wide gap -> extra space
+            else:
+                parts.append(" ")
+        parts.append(w["text"])
+    return "".join(parts)
+
+
+def _is_bold_font(fontname: str) -> bool:
+    """Heuristic: font name contains 'Bold' or 'Heavy'."""
+    fn = fontname.lower()
+    return "bold" in fn or "heavy" in fn or "black" in fn
+
+
+def _is_heading(words: list[dict], page_avg_size: float) -> bool:
+    """Heuristic: line is a heading if avg font size is significantly larger."""
+    if not words:
+        return False
+    sizes = [float(w.get("size", 10)) for w in words]
+    avg = sum(sizes) / len(sizes)
+    return avg > page_avg_size * 1.3
+
+
+def _get_table_regions(page) -> list[tuple[float, float, list]]:
+    """
+    Return list of (top_y, bottom_y, table_data) for all tables on a page.
+    Used to interleave tables at their correct vertical position.
+    """
+    regions: list[tuple[float, float, list]] = []
+    tables = page.find_tables()
+    if not tables:
+        return regions
+    for table in tables:
+        bbox = table.bbox  # (x0, top, x1, bottom)
+        data = table.extract()
+        if data:
+            regions.append((bbox[1], bbox[3], data))
+    return regions
+
+
+def _words_outside_tables(
+    words: list[dict],
+    table_regions: list[tuple[float, float, list]],
+) -> list[dict]:
+    """Filter out words that fall within any table bounding box."""
+    if not table_regions:
+        return words
+    filtered = []
+    for w in words:
+        w_top = float(w["top"])
+        w_bot = float(w["bottom"])
+        in_table = False
+        for t_top, t_bot, _ in table_regions:
+            if w_top >= t_top - 2 and w_bot <= t_bot + 2:
+                in_table = True
+                break
+        if not in_table:
+            filtered.append(w)
+    return filtered
+
 
 def pdf_to_docx(
     pdf_path: str | Path,
@@ -53,10 +144,15 @@ def pdf_to_docx(
     cancel_flag=None,
     progress_cb=None,
 ) -> Path:
+    """
+    Convert PDF to Word document with improved fidelity:
+    - Spatial ordering: tables and text interleaved at correct Y positions
+    - Style detection: bold text and heading-level fonts
+    - Image extraction: embedded images placed via pypdfium2
+    """
     import pdfplumber
     from docx import Document
     from docx.shared import Pt, Inches
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
 
     pdf_path = Path(pdf_path)
     output_path = Path(output_path)
@@ -65,6 +161,14 @@ def pdf_to_docx(
     style = doc.styles["Normal"]
     style.font.size = Pt(11)
     style.font.name = "Calibri"
+
+    # Try to load pypdfium2 for image extraction
+    pdfium_doc = None
+    try:
+        import pypdfium2 as pdfium
+        pdfium_doc = pdfium.PdfDocument(str(pdf_path))
+    except Exception:
+        pass
 
     with pdfplumber.open(str(pdf_path)) as pdf:
         total = len(pdf.pages)
@@ -76,9 +180,83 @@ def pdf_to_docx(
             if i > 0:
                 doc.add_page_break()
 
-            tables = page.extract_tables()
-            if tables:
-                for table_data in tables:
+            # 1. Gather table regions with their Y positions
+            table_regions = _get_table_regions(page)
+
+            # 2. Get words outside tables
+            all_words = page.extract_words(extra_attrs=["fontname", "size"])
+            text_words = _words_outside_tables(all_words, table_regions)
+
+            # 3. Compute average font size for heading detection
+            all_sizes = [float(w.get("size", 10)) for w in all_words]
+            avg_size = sum(all_sizes) / len(all_sizes) if all_sizes else 11.0
+
+            # 4. Group text words into lines
+            text_lines = _group_words_into_lines(text_words)
+
+            # 5. Build a unified list of content blocks with Y positions
+            #    Each block: (y_top, type, data)
+            blocks: list[tuple[float, str, object]] = []
+
+            for line_words in text_lines:
+                y = min(float(w["top"]) for w in line_words)
+                blocks.append((y, "text", line_words))
+
+            for t_top, t_bot, table_data in table_regions:
+                blocks.append((t_top, "table", table_data))
+
+            # 6. Extract images from the page via pypdfium2
+            if pdfium_doc is not None:
+                try:
+                    pdfium_page = pdfium_doc[i]
+                    obj_count = pdfium_page.get_object_count() if hasattr(pdfium_page, "get_object_count") else 0
+                    for obj_idx in range(obj_count):
+                        obj = pdfium_page.get_object(obj_idx)
+                        if hasattr(obj, "get_bitmap") and hasattr(obj, "type"):
+                            # type == 1 is image object in pypdfium2
+                            if obj.type == 1:
+                                try:
+                                    pos = obj.get_pos()  # (left, bottom, right, top)
+                                    bitmap = obj.get_bitmap()
+                                    pil_img = bitmap.to_pil()
+                                    if pil_img.width > 20 and pil_img.height > 20:
+                                        y_pos = float(pos[3]) if pos else 0
+                                        blocks.append((y_pos, "image", pil_img))
+                                except Exception:
+                                    pass
+                except Exception:
+                    pass
+
+            # 7. Sort blocks by Y position and emit to docx
+            blocks.sort(key=lambda b: b[0])
+
+            for _, block_type, data in blocks:
+                if block_type == "text":
+                    words = data
+                    text = _line_text(words)
+                    if not text.strip():
+                        continue
+
+                    is_head = _is_heading(words, avg_size)
+                    if is_head:
+                        doc.add_heading(text.strip(), level=2)
+                    else:
+                        p = doc.add_paragraph()
+                        # Group consecutive words by bold/non-bold for runs
+                        run_groups: list[tuple[bool, list[str]]] = []
+                        sorted_w = sorted(words, key=lambda w: float(w["x0"]))
+                        for w in sorted_w:
+                            bold = _is_bold_font(w.get("fontname", ""))
+                            if run_groups and run_groups[-1][0] == bold:
+                                run_groups[-1][1].append(w["text"])
+                            else:
+                                run_groups.append((bold, [w["text"]]))
+                        for bold, texts in run_groups:
+                            run = p.add_run(" ".join(texts) + " ")
+                            run.bold = bold
+
+                elif block_type == "table":
+                    table_data = data
                     if not table_data:
                         continue
                     rows = len(table_data)
@@ -90,12 +268,22 @@ def pdf_to_docx(
                         for ci, cell_text in enumerate(row or []):
                             if ci < cols:
                                 tbl.cell(ri, ci).text = str(cell_text or "")
-                    doc.add_paragraph("")
+                    doc.add_paragraph("")  # spacer
 
-            text = page.extract_text()
-            if text:
-                for line in text.split("\n"):
-                    doc.add_paragraph(line)
+                elif block_type == "image":
+                    try:
+                        img_buf = io.BytesIO()
+                        data.save(img_buf, format="PNG")
+                        img_buf.seek(0)
+                        doc.add_picture(img_buf, width=Inches(5))
+                    except Exception:
+                        pass
+
+    if pdfium_doc is not None:
+        try:
+            pdfium_doc.close()
+        except Exception:
+            pass
 
     if progress_cb:
         progress_cb(total, total)

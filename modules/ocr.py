@@ -326,8 +326,10 @@ def flash_ocr(
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> str:
     """Flash OCR — direct RapidOCR pass-through. Returns extracted text."""
+    from utils.config import get
+    dpi = int(get("ocr_dpi_flash", 150))
     engine = _get_engine()
-    pages = _get_pages(Path(source), dpi=150)
+    pages = _get_pages(Path(source), dpi=dpi)
     text, _ = _run_ocr_ex(engine, pages, preprocess=False, progress_cb=progress_cb)
     return text
 
@@ -337,8 +339,10 @@ def precise_ocr(
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> str:
     """Precise OCR — OpenCV preprocessing + RapidOCR. Returns extracted text."""
+    from utils.config import get
+    dpi = int(get("ocr_dpi_precise", 200))
     engine = _get_engine()
-    pages = _get_pages(Path(source), dpi=200)
+    pages = _get_pages(Path(source), dpi=dpi)
     text, _ = _run_ocr_ex(engine, pages, preprocess=True, progress_cb=progress_cb)
     return text
 
@@ -357,7 +361,9 @@ def flash_ocr_ex(
     raw_page_data is needed for searchable PDF generation.
     """
     engine = _get_engine()
-    pages = _get_pages(Path(source), dpi=150)
+    from utils.config import get
+    dpi = int(get("ocr_dpi_flash", 150))
+    pages = _get_pages(Path(source), dpi=dpi)
     return _run_ocr_ex(engine, pages, preprocess=False,
                        progress_cb=progress_cb, cancel_flag=cancel_flag)
 
@@ -372,6 +378,8 @@ def precise_ocr_ex(
     raw_page_data is needed for searchable PDF generation.
     """
     engine = _get_engine()
-    pages = _get_pages(Path(source), dpi=200)
+    from utils.config import get
+    dpi = int(get("ocr_dpi_precise", 200))
+    pages = _get_pages(Path(source), dpi=dpi)
     return _run_ocr_ex(engine, pages, preprocess=True,
                        progress_cb=progress_cb, cancel_flag=cancel_flag)

@@ -42,6 +42,13 @@ def open_batch_window(parent: ctk.CTk) -> None:
                       command=lambda v=var: v.set(filedialog.askdirectory(parent=win) or v.get())
                       ).grid(row=i, column=2, padx=(6, 0), pady=4)
 
+    # Drag-and-drop on input folder
+    from utils.dnd import enable_drop
+    def _on_batch_drop(path: str):
+        from pathlib import Path as P
+        p = P(path)
+        win._in_var.set(str(p.parent) if p.is_file() else str(p))
+    enable_drop(dir_frame, _on_batch_drop)
     # ── Operation ────────────────────────────────────────────────────
     op_frame = ctk.CTkFrame(win)
     op_frame.pack(padx=16, pady=8, fill="x")

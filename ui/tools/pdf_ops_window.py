@@ -71,6 +71,15 @@ class FileListBox(ctk.CTkFrame):
         self._selected: int | None = None
         self._listbox.bind("<Button-1>", self._on_click)
 
+        # Drag-and-drop — accept PDF files dropped onto the list
+        from utils.dnd import enable_drop
+        enable_drop(self._listbox, self._on_drop)
+
+    def _on_drop(self, path: str):
+        if path.lower().endswith(".pdf") and path not in self._paths:
+            self._paths.append(path)
+            self._refresh()
+
     def _refresh(self):
         self._listbox.configure(state="normal")
         self._listbox.delete("1.0", "end")
@@ -190,6 +199,10 @@ class SplitTab(ctk.CTkFrame):
                                  anchor="w", font=ctk.CTkFont(size=12))
         self._lbl.grid(row=0, column=1, sticky="ew")
 
+        # Drag-and-drop
+        from utils.dnd import enable_drop
+        enable_drop(self._lbl, self._on_drop)
+
         mode_frame = ctk.CTkFrame(self, fg_color="transparent")
         mode_frame.grid(row=1, column=0, padx=12, pady=6, sticky="ew")
         self._mode = ctk.StringVar(value="all")
@@ -209,6 +222,15 @@ class SplitTab(ctk.CTkFrame):
         self._ranges_entry.grid(row=0, column=1, sticky="ew")
 
         ctk.CTkButton(self, text="▶  Split", command=self._run).grid(row=3, column=0, padx=12, pady=10)
+
+        # Drag-and-drop
+        from utils.dnd import enable_drop
+        enable_drop(self._lbl, self._on_drop)
+
+    def _on_drop(self, path: str):
+        if path.lower().endswith(".pdf"):
+            self._src = path
+            self._lbl.configure(text=Path(self._src).name, text_color=("gray10", "gray90"))
 
     def _pick(self):
         paths = _pick_files("Open PDF to split")
@@ -266,6 +288,10 @@ class RotateReorderTab(ctk.CTkFrame):
         self._lbl = ctk.CTkLabel(row, text="No file selected", text_color="gray",
                                  anchor="w", font=ctk.CTkFont(size=12))
         self._lbl.grid(row=0, column=1, sticky="ew")
+
+        # Drag-and-drop
+        from utils.dnd import enable_drop
+        enable_drop(self._lbl, self._on_drop_rotate)
 
         # Rotate section
         rot = ctk.CTkFrame(self)
@@ -340,6 +366,13 @@ class RotateReorderTab(ctk.CTkFrame):
 
         ctk.CTkButton(re, text="▶  Save Reordered PDF", command=self._run_reorder
                       ).grid(row=4, column=0, columnspan=3, padx=10, pady=(0, 10))
+
+    def _on_drop_rotate(self, path: str):
+        if path.lower().endswith(".pdf"):
+            self._src = path
+            self._lbl.configure(text=Path(self._src).name, text_color=("gray10", "gray90"))
+            self._preview.load_pdf(self._src)
+            self._load_page_list()
 
     def _pick(self):
         paths = _pick_files("Open PDF")
@@ -492,6 +525,10 @@ class WatermarkTab(ctk.CTkFrame):
                                      anchor="w", font=ctk.CTkFont(size=12))
         self._src_lbl.grid(row=0, column=1, sticky="ew")
 
+        # Drag-and-drop
+        from utils.dnd import enable_drop
+        enable_drop(self._src_lbl, self._on_drop_wm)
+
         self._wm_mode = ctk.StringVar(value="text")
         mode_row = ctk.CTkFrame(self, fg_color="transparent")
         mode_row.grid(row=1, column=0, padx=12, pady=4, sticky="ew")
@@ -553,6 +590,12 @@ class WatermarkTab(ctk.CTkFrame):
         else:
             self._text_frame.grid_forget()
             self._img_frame.grid(row=2, column=0, padx=12, pady=4, sticky="ew")
+
+    def _on_drop_wm(self, path: str):
+        if path.lower().endswith(".pdf"):
+            self._src = path
+            self._src_lbl.configure(text=Path(self._src).name, text_color=("gray10", "gray90"))
+            self._preview.load_pdf(self._src)
 
     def _pick_src(self):
         paths = _pick_files("Open PDF to watermark")
@@ -632,6 +675,10 @@ class SignTab(ctk.CTkFrame):
                                      anchor="w", font=ctk.CTkFont(size=12))
         self._src_lbl.grid(row=0, column=1, sticky="ew")
 
+        # Drag-and-drop
+        from utils.dnd import enable_drop
+        enable_drop(self._src_lbl, self._on_drop_sign)
+
         row1 = ctk.CTkFrame(self, fg_color="transparent")
         row1.grid(row=1, column=0, padx=12, pady=4, sticky="ew")
         row1.columnconfigure(1, weight=1)
@@ -677,6 +724,12 @@ class SignTab(ctk.CTkFrame):
 
         ctk.CTkButton(self, text="▶  Place Signature", command=self._run
                       ).grid(row=4, column=0, padx=12, pady=8)
+
+    def _on_drop_sign(self, path: str):
+        if path.lower().endswith(".pdf"):
+            self._src = path
+            self._src_lbl.configure(text=Path(self._src).name, text_color=("gray10", "gray90"))
+            self._preview.load_pdf(self._src)
 
     def _pick_src(self):
         paths = _pick_files("Open PDF to sign")

@@ -128,10 +128,27 @@ class OCRWindow(ctk.CTkToplevel):
         )
         self._text_box.grid(row=0, column=0, sticky="nsew", padx=2, pady=2)
 
-        # ── Row 4: Progress bar ───────────────────────────────────────
-        self._progress = ctk.CTkProgressBar(self, mode="determinate")
+        # Drag-and-drop — accept files on the text output area
+        from utils.dnd import enable_drop
+        enable_drop(output_frame, self._on_file_drop)
+
+        # ── Row 4: Page counter + Progress bar ───────────────────────
+        progress_frame = ctk.CTkFrame(self, fg_color="transparent")
+        progress_frame.grid(row=4, column=0, padx=16, pady=(8, 0), sticky="ew")
+        progress_frame.columnconfigure(0, weight=1)
+
+        self._progress = ctk.CTkProgressBar(progress_frame, mode="determinate")
         self._progress.set(0)
-        self._progress.grid(row=4, column=0, padx=16, pady=(8, 0), sticky="ew")
+        self._progress.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+
+        self._page_counter_var = ctk.StringVar(value="")
+        self._page_counter_lbl = ctk.CTkLabel(
+            progress_frame, textvariable=self._page_counter_var,
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color=("#3B82F6", "#60A5FA"),
+            width=120, anchor="e",
+        )
+        self._page_counter_lbl.grid(row=0, column=1, sticky="e")
 
         # ── Row 5: Status label ───────────────────────────────────────
         self._status_var = ctk.StringVar(value="Ready — open a file to begin.")
@@ -176,6 +193,14 @@ class OCRWindow(ctk.CTkToplevel):
     # ------------------------------------------------------------------
     # Event handlers
     # ------------------------------------------------------------------
+
+    def _on_file_drop(self, path: str):
+        """Handle a drag-and-dropped file."""
+        self._source_path = Path(path)
+        self._file_label.configure(text=self._source_path.name, text_color=("gray10", "gray90"))
+        self._run_btn.configure(state="normal")
+        self._status_var.set(f"File loaded (dropped): {self._source_path.name}")
+        self._clear_output()
 
     def _pick_file(self):
         path = filedialog.askopenfilename(title="Select an image or PDF", filetypes=_FILETYPES)
@@ -225,9 +250,12 @@ class OCRWindow(ctk.CTkToplevel):
                 frac = current / total if total > 0 else 0
                 self.after(0, self._progress.set, frac)
                 if current < total:
+                    page_text = f"Page {current + 1} of {total}"
+                    self.after(0, self._page_counter_var.set, page_text)
                     self.after(0, self._status_var.set,
                                f"Processing page {current + 1} of {total}…")
                 else:
+                    self.after(0, self._page_counter_var.set, f"Done — {total} pages")
                     self.after(0, self._status_var.set, "Finalising…")
 
             cancel_fn = lambda: self._cancel_requested
@@ -399,9 +427,13 @@ class BatchOCRWindow(ctk.CTkToplevel):
         row.pack(padx=16, pady=(14, 4), fill="x")
         ctk.CTkLabel(row, text="Input folder:", width=100, anchor="w").pack(side="left")
         self._in_var = ctk.StringVar()
-        ctk.CTkEntry(row, textvariable=self._in_var, placeholder_text="Choose input folder…"
-                     ).pack(side="left", fill="x", expand=True, padx=(0, 6))
+        self._in_entry = ctk.CTkEntry(row, textvariable=self._in_var, placeholder_text="Choose input folder…")
+        self._in_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
         ctk.CTkButton(row, text="Browse", width=80, command=self._pick_in).pack(side="right")
+
+        # Drag-and-drop on input folder entry
+        from utils.dnd import enable_drop
+        enable_drop(self._in_entry, lambda p: self._in_var.set(str(Path(p).parent) if Path(p).is_file() else p))
 
         # Output folder
         row2 = ctk.CTkFrame(self, fg_color="transparent")
@@ -430,10 +462,22 @@ class BatchOCRWindow(ctk.CTkToplevel):
                                    state="disabled")
         self._log.pack(padx=16, pady=(4, 4), fill="both", expand=True)
 
-        # Progress + status
-        self._progress = ctk.CTkProgressBar(self)
+        # Progress + file counter + status
+        prog_frame = ctk.CTkFrame(self, fg_color="transparent")
+        prog_frame.pack(padx=16, pady=4, fill="x")
+        prog_frame.columnconfigure(0, weight=1)
+
+        self._progress = ctk.CTkProgressBar(prog_frame)
         self._progress.set(0)
-        self._progress.pack(padx=16, pady=4, fill="x")
+        self._progress.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+
+        self._file_counter_var = ctk.StringVar(value="")
+        ctk.CTkLabel(
+            prog_frame, textvariable=self._file_counter_var,
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color=("#3B82F6", "#60A5FA"),
+            width=140, anchor="e",
+        ).grid(row=0, column=1, sticky="e")
 
         self._status_var = ctk.StringVar(value="Ready.")
         ctk.CTkLabel(self, textvariable=self._status_var, font=ctk.CTkFont(size=11),
@@ -524,6 +568,7 @@ class BatchOCRWindow(ctk.CTkToplevel):
 
             self.after(0, self._log_line, f"[{i+1}/{total}] {fpath.name}…")
             self.after(0, self._status_var.set, f"Processing {fpath.name}")
+            self.after(0, self._file_counter_var.set, f"File {i+1} of {total}")
             self.after(0, self._progress.set, i / total)
 
             try:
@@ -554,6 +599,7 @@ class BatchOCRWindow(ctk.CTkToplevel):
                 self.after(0, self._log_line, f"  ✗ Error: {exc}")
 
         self.after(0, self._progress.set, 1.0)
+        self.after(0, self._file_counter_var.set, f"Done — {done}/{total} files")
         summary = f"Done: {done} file(s) processed, {errors} error(s)."
         self.after(0, self._log_line, f"\n{summary}")
         self.after(0, self._status_var.set, summary)

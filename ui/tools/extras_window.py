@@ -52,6 +52,10 @@ def open_metadata_window(parent: ctk.CTk) -> None:
     ctk.CTkButton(row, text="Browse", width=80,
                   command=lambda: _browse_pdf(file_var, win)).pack(side="right")
 
+    # Drag-and-drop
+    from utils.dnd import enable_drop
+    enable_drop(row, lambda path: file_var.set(path) if path.lower().endswith(".pdf") else None)
+
     fields = ["Title", "Author", "Subject", "Keywords", "Creator"]
     entries: dict[str, ctk.CTkEntry] = {}
 
@@ -128,6 +132,10 @@ def open_page_numbers_window(parent: ctk.CTk) -> None:
     ctk.CTkButton(row, text="Browse", width=80,
                   command=lambda: _browse_pdf(file_var, win)).pack(side="right")
 
+    # Drag-and-drop
+    from utils.dnd import enable_drop
+    enable_drop(row, lambda path: file_var.set(path) if path.lower().endswith(".pdf") else None)
+
     opt = ctk.CTkFrame(win)
     opt.pack(padx=16, pady=6, fill="x")
     opt.columnconfigure(1, weight=1)
@@ -135,7 +143,8 @@ def open_page_numbers_window(parent: ctk.CTk) -> None:
 
     ctk.CTkLabel(opt, text="Position:", font=ctk.CTkFont(size=12)
                  ).grid(row=0, column=0, padx=(10, 6), pady=6, sticky="w")
-    pos_var = ctk.StringVar(value="bottom-center")
+    from utils.config import get as cfg_get
+    pos_var = ctk.StringVar(value=cfg_get("page_number_position", "bottom-center"))
     ctk.CTkOptionMenu(opt, variable=pos_var, width=160,
                       values=["bottom-center", "bottom-left", "bottom-right",
                               "top-center", "top-left", "top-right"]
@@ -143,7 +152,7 @@ def open_page_numbers_window(parent: ctk.CTk) -> None:
 
     ctk.CTkLabel(opt, text="Font size:", font=ctk.CTkFont(size=12)
                  ).grid(row=0, column=2, padx=(0, 6), pady=6, sticky="w")
-    size_var = ctk.StringVar(value="10")
+    size_var = ctk.StringVar(value=str(cfg_get("page_number_font_size", 10)))
     ctk.CTkEntry(opt, textvariable=size_var, width=60).grid(row=0, column=3, pady=6, sticky="w")
 
     ctk.CTkLabel(opt, text="Prefix:", font=ctk.CTkFont(size=12)
@@ -236,6 +245,9 @@ def open_password_window(parent: ctk.CTk) -> None:
     ctk.CTkButton(pr, text="Browse", width=80,
                   command=lambda: _browse_pdf(pf_var, win)).pack(side="right")
 
+    from utils.dnd import enable_drop
+    enable_drop(pr, lambda path: pf_var.set(path) if path.lower().endswith(".pdf") else None)
+
     ctk.CTkLabel(prot, text="User password (required to open):",
                  font=ctk.CTkFont(size=12), anchor="w").pack(padx=10, pady=(8, 2), fill="x")
     user_pw = ctk.CTkEntry(prot, show="●")
@@ -285,6 +297,8 @@ def open_password_window(parent: ctk.CTk) -> None:
                  ).pack(side="left", fill="x", expand=True, padx=(0, 6))
     ctk.CTkButton(ur, text="Browse", width=80,
                   command=lambda: _browse_pdf(uf_var, win)).pack(side="right")
+
+    enable_drop(ur, lambda path: uf_var.set(path) if path.lower().endswith(".pdf") else None)
 
     ctk.CTkLabel(unlk, text="Password:", font=ctk.CTkFont(size=12), anchor="w"
                  ).pack(padx=10, pady=(10, 2), fill="x")

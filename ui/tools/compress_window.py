@@ -39,13 +39,24 @@ def open_compress_window(parent: ctk.CTk) -> None:
 
     ctk.CTkButton(file_frame, text="Browse", width=80, command=_browse).pack(side="right")
 
+    # Drag-and-drop
+    from utils.dnd import enable_drop
+    def _on_drop(path: str):
+        if path.lower().endswith(".pdf"):
+            file_var.set(path)
+            size_mb = os.path.getsize(path) / (1024 * 1024)
+            info_label.configure(text=f"Original size: {size_mb:.2f} MB")
+    enable_drop(file_frame, _on_drop)
+
     info_label = ctk.CTkLabel(win, text="", font=ctk.CTkFont(size=11))
     info_label.pack(pady=4)
 
     qual_frame = ctk.CTkFrame(win, fg_color="transparent")
     qual_frame.pack(padx=16, pady=4, fill="x")
     ctk.CTkLabel(qual_frame, text="Quality:").pack(side="left")
-    qual_var = ctk.StringVar(value="medium")
+    from utils.config import get as cfg_get
+    _cfg_q = cfg_get("compress_quality", "medium")
+    qual_var = ctk.StringVar(value=_cfg_q if _cfg_q in ("low", "medium", "high") else "medium")
     for val, label in [("low", "Low (smallest)"), ("medium", "Medium"), ("high", "High (best quality)")]:
         ctk.CTkRadioButton(qual_frame, text=label, variable=qual_var, value=val).pack(side="left", padx=8)
 

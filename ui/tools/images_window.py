@@ -36,6 +36,15 @@ def open_img_to_pdf_window(parent: ctk.CTk) -> None:
                          selectbackground="#3B82F6", relief="flat", bd=0)
     listbox.pack(fill="both", expand=True, padx=4, pady=4)
 
+    # Drag-and-drop — accept image files on the listbox
+    _IMG_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".tif", ".webp"}
+    from utils.dnd import enable_drop
+    def _on_img_drop(path: str):
+        if Path(path).suffix.lower() in _IMG_EXTS and path not in files:
+            files.append(path)
+            _refresh_list()
+    enable_drop(listbox, _on_img_drop)
+
     def _refresh_list():
         listbox.delete(0, tk.END)
         for f in files:
@@ -85,7 +94,8 @@ def open_img_to_pdf_window(parent: ctk.CTk) -> None:
     opt_row.pack(padx=16, pady=4, fill="x")
 
     ctk.CTkLabel(opt_row, text="Page size:").pack(side="left")
-    size_var = ctk.StringVar(value="A4")
+    from utils.config import get as cfg_get
+    size_var = ctk.StringVar(value=cfg_get("img_to_pdf_page_size", "A4"))
     ctk.CTkOptionMenu(opt_row, variable=size_var, values=["A4", "Letter", "Original"], width=100).pack(side="left", padx=6)
 
     _PAGE_SIZES = {"A4": (595, 842), "Letter": (612, 792), "Original": None}
@@ -152,15 +162,21 @@ def open_pdf_to_img_window(parent: ctk.CTk) -> None:
 
     ctk.CTkButton(file_frame, text="Browse", width=80, command=_browse).pack(side="right")
 
+    # Drag-and-drop
+    from utils.dnd import enable_drop
+    enable_drop(file_frame, lambda path: file_var.set(path) if path.lower().endswith(".pdf") else None)
+
     opt_row = ctk.CTkFrame(win, fg_color="transparent")
     opt_row.pack(padx=16, pady=8, fill="x")
 
     ctk.CTkLabel(opt_row, text="Format:").pack(side="left")
-    fmt_var = ctk.StringVar(value="PNG")
+    from utils.config import get as cfg_get
+    _cfg_fmt = cfg_get("pdf_to_img_format", "png").upper()
+    fmt_var = ctk.StringVar(value=_cfg_fmt if _cfg_fmt in ("PNG", "JPG") else "PNG")
     ctk.CTkOptionMenu(opt_row, variable=fmt_var, values=["PNG", "JPG"], width=80).pack(side="left", padx=6)
 
     ctk.CTkLabel(opt_row, text="DPI:").pack(side="left", padx=(12, 0))
-    dpi_var = ctk.StringVar(value="200")
+    dpi_var = ctk.StringVar(value=str(cfg_get("pdf_to_img_dpi", 200)))
     ctk.CTkEntry(opt_row, textvariable=dpi_var, width=60).pack(side="left", padx=6)
 
     progress = ctk.CTkProgressBar(win)
