@@ -14,6 +14,7 @@ The application features a launcher grid with 21 tools organized into 6 main cat
 - **Optimize:** Compress and reduce PDF file size.
 - **Convert:** HTML to PDF, PDF to Word (.docx), PDF to Excel (.xlsx), PDF to PowerPoint (.pptx), and Office formats to PDF.
 - **Utilities:** Edit Metadata, Add Page Numbers, Password Protect/Unlock, Batch Process, and application Settings.
+- **Internationalization (i18n):** Native support for 20 languages dynamically translated across the entire GUI with automatic setting preservation.
 
 ## Technologies Used
 
@@ -43,7 +44,8 @@ The application features a launcher grid with 21 tools organized into 6 main cat
 - `main.py` - Application entry point.
 - `modules/` - Pure-Python backend containing all the logic for OCR, format conversions, compression, and core PDF operations.
 - `ui/` - GUI layer, including the main launcher (`launcher.py`), individual tool windows (`ui/tools/`), and custom widgets.
-- `utils/` - Utility scripts for configuration management, user-friendly error handling, MS Office detection, and drag-and-drop support.
+- `utils/` - Utility scripts for configuration management, user-friendly error handling, MS Office detection, drag-and-drop support, and the i18n engine.
+- `locales/` - JSON language files for 20 supported GUI localizations.
 - `AlvaPDF.spec` - PyInstaller configuration for packaging.
 - `ALVAPDF_DOCUMENTATION.txt` - Detailed, comprehensive technical documentation for developers.
 

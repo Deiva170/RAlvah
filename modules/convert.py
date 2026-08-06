@@ -6,7 +6,7 @@ html_to_pdf()    — Render HTML file/string to PDF via WeasyPrint (BSD).
 pdf_to_docx()    — Extract text/tables from PDF → .docx via pdfplumber + python-docx.
 pdf_to_xlsx()    — Extract tables from PDF → .xlsx via pdfplumber + openpyxl.
 pdf_to_pptx()    — Render PDF pages as slide images → .pptx via pypdfium2 + python-pptx.
-office_to_pdf()  — Convert Word/Excel/PPTX → PDF via MS Office COM (Windows only).
+office_to_pdf()  — Convert Word/Excel/PPTX → PDF via headless LibreOffice subprocess.
 
 All runtime deps are MIT / BSD / Apache 2.0 / HPND.  No AGPL/GPL.
 """
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import io
 import os
-import platform
 from pathlib import Path
 from typing import Sequence
 
@@ -394,52 +393,86 @@ def pdf_to_pptx(
 
 
 # ---------------------------------------------------------------------------
-# Office → PDF  (Windows COM automation)
+# Office → PDF  (Headless LibreOffice subprocess — 100 % standalone)
 # ---------------------------------------------------------------------------
+
+def _get_soffice_path() -> str:
+    """
+    Return the absolute path to the portable LibreOffice ``soffice.exe``.
+
+    Expected layout (relative to this file's directory):
+        <project_root>/LibreOfficePortable/App/libreoffice/program/soffice.exe
+    """
+    return os.path.normpath(
+        os.path.join(
+            os.path.dirname(__file__), os.pardir,
+            "LibreOfficePortable", "App", "libreoffice", "program", "soffice.exe",
+        )
+    )
+
 
 def office_to_pdf(
     input_path: str | Path,
     output_path: str | Path,
 ) -> Path:
-    if platform.system() != "Windows":
-        raise RuntimeError("Office → PDF requires Windows with MS Office installed.")
+    """
+    Convert an Office document (Word / Excel / PPTX) to PDF using a portable
+    LibreOffice instance executed headlessly via subprocess.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the portable ``soffice.exe`` is not present.
+    RuntimeError
+        If the LibreOffice process exits with a non-zero code or the expected
+        output PDF is not created.
+    """
+    import shutil
+    import subprocess
 
     input_path = Path(input_path).resolve()
     output_path = Path(output_path).resolve()
-    ext = input_path.suffix.lower()
 
-    import win32com.client as win32
+    soffice = _get_soffice_path()
+    if not os.path.exists(soffice):
+        raise FileNotFoundError(
+            "Conversion engine missing. "
+            "Place LibreOfficePortable in the application root folder."
+        )
 
-    if ext in (".doc", ".docx", ".rtf"):
-        app = win32.gencache.EnsureDispatch("Word.Application")
-        app.Visible = False
-        try:
-            doc = app.Documents.Open(str(input_path))
-            doc.SaveAs2(str(output_path), FileFormat=17)
-            doc.Close(False)
-        finally:
-            app.Quit()
+    # LibreOffice writes the PDF into --outdir with the same stem as the input
+    out_dir = str(output_path.parent)
+    os.makedirs(out_dir, exist_ok=True)
 
-    elif ext in (".xls", ".xlsx", ".csv"):
-        app = win32.gencache.EnsureDispatch("Excel.Application")
-        app.Visible = False
-        try:
-            wb = app.Workbooks.Open(str(input_path))
-            wb.ExportAsFixedFormat(0, str(output_path))
-            wb.Close(False)
-        finally:
-            app.Quit()
+    result = subprocess.run(
+        [
+            soffice,
+            "--headless",
+            "--convert-to", "pdf",
+            "--outdir", out_dir,
+            str(input_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=300,  # 5 min generous timeout
+    )
 
-    elif ext in (".ppt", ".pptx"):
-        app = win32.gencache.EnsureDispatch("PowerPoint.Application")
-        try:
-            pres = app.Presentations.Open(str(input_path), WithWindow=False)
-            pres.SaveAs(str(output_path), 32)
-            pres.Close()
-        finally:
-            app.Quit()
+    if result.returncode != 0:
+        stderr = result.stderr.strip() or result.stdout.strip()
+        raise RuntimeError(
+            f"LibreOffice conversion failed (exit {result.returncode}): {stderr}"
+        )
 
-    else:
-        raise ValueError(f"Unsupported file type: {ext}")
+    # LibreOffice names the output <stem>.pdf inside --outdir
+    lo_output = Path(out_dir) / (input_path.stem + ".pdf")
+    if not lo_output.exists():
+        raise RuntimeError(
+            f"Conversion finished but output PDF not found at: {lo_output}"
+        )
+
+    # Move/rename if the user chose a different output filename
+    if lo_output.resolve() != output_path:
+        shutil.move(str(lo_output), str(output_path))
 
     return output_path
+

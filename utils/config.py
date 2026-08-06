@@ -12,7 +12,7 @@ _CONFIG_DIR = Path(os.environ.get("APPDATA", Path.home())) / "AlvaPDF"
 _CONFIG_FILE = _CONFIG_DIR / "settings.json"
 
 _DEFAULTS: dict = {
-    "theme": "dark",
+    "theme": "light",
     "ocr_mode": "flash",
     "ocr_dpi_flash": 150,
     "ocr_dpi_precise": 200,
@@ -23,6 +23,7 @@ _DEFAULTS: dict = {
     "compress_quality": "medium",
     "page_number_position": "bottom-center",
     "page_number_font_size": 10,
+    "language": None,  # Auto-detect on first run
 }
 
 _cache: dict | None = None

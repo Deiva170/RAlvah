@@ -32,12 +32,8 @@ def _save_pdf(title: str, default: str) -> str:
 # Metadata Editor
 # ---------------------------------------------------------------------------
 
-def open_metadata_window(parent: ctk.CTk) -> None:
-    win = ctk.CTkToplevel(parent)
-    win.title("PDF Metadata Editor")
-    win.geometry("560x480")
-    win.resizable(False, False)
-    win.grab_set()
+def open_metadata_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    win = ctk.CTkFrame(parent, fg_color="transparent")
 
     ctk.CTkLabel(win, text="PDF Metadata Editor",
                  font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(12, 4))
@@ -106,18 +102,15 @@ def open_metadata_window(parent: ctk.CTk) -> None:
     ctk.CTkButton(btn_row, text="Load Metadata", width=140, command=_load).pack(side="left", padx=(0, 8))
     ctk.CTkButton(btn_row, text="Save Changes", fg_color="#3B82F6", hover_color="#2563EB",
                   command=_save).pack(side="left")
+    return win
 
 
 # ---------------------------------------------------------------------------
 # Add Page Numbers
 # ---------------------------------------------------------------------------
 
-def open_page_numbers_window(parent: ctk.CTk) -> None:
-    win = ctk.CTkToplevel(parent)
-    win.title("Add Page Numbers")
-    win.geometry("520x400")
-    win.resizable(False, False)
-    win.grab_set()
+def open_page_numbers_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    win = ctk.CTkFrame(parent, fg_color="transparent")
 
     ctk.CTkLabel(win, text="Add Page Numbers",
                  font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(12, 4))
@@ -208,21 +201,19 @@ def open_page_numbers_window(parent: ctk.CTk) -> None:
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    run_btn = ctk.CTkButton(win, text="▶  Add Page Numbers", fg_color="#3B82F6",
-                            hover_color="#2563EB", height=36, command=_run)
+    run_btn = ctk.CTkButton(win, text="Add Page Numbers", fg_color="#3B82F6",
+                            hover_color="#2563EB", height=38, command=_run)
     run_btn.pack(padx=16, pady=(4, 14), fill="x")
+
+    return win
 
 
 # ---------------------------------------------------------------------------
 # Password Protect / Unlock
 # ---------------------------------------------------------------------------
 
-def open_password_window(parent: ctk.CTk) -> None:
-    win = ctk.CTkToplevel(parent)
-    win.title("PDF Password")
-    win.geometry("500x400")
-    win.resizable(False, False)
-    win.grab_set()
+def open_password_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    win = ctk.CTkFrame(parent, fg_color="transparent")
 
     ctk.CTkLabel(win, text="PDF Password",
                  font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(12, 4))
@@ -230,11 +221,11 @@ def open_password_window(parent: ctk.CTk) -> None:
     mode_var = ctk.StringVar(value="protect")
     tab = ctk.CTkTabview(win)
     tab.pack(padx=16, pady=8, fill="both", expand=True)
-    tab.add("🔒  Protect")
-    tab.add("🔓  Unlock")
+    tab.add("Protect")
+    tab.add("Unlock")
 
     # ── Protect tab ──────────────────────────────────────────────────
-    prot = tab.tab("🔒  Protect")
+    prot = tab.tab("Protect")
     prot.columnconfigure(0, weight=1)
 
     pf_var = ctk.StringVar()
@@ -283,15 +274,15 @@ def open_password_window(parent: ctk.CTk) -> None:
             prot_status.configure(text=f"Error: {exc}")
             messagebox.showerror("Error", str(exc), parent=win)
 
-    ctk.CTkButton(prot, text="🔒  Protect PDF", fg_color="#EF4444", hover_color="#DC2626",
+    ctk.CTkButton(prot, text="Protect PDF", fg_color="#EF4444", hover_color="#DC2626",
                   command=_protect).pack(padx=10, pady=(4, 10), fill="x")
 
     # ── Unlock tab ───────────────────────────────────────────────────
-    unlk = tab.tab("🔓  Unlock")
-    unlk.columnconfigure(0, weight=1)
+    unl = tab.tab("Unlock")
+    unl.columnconfigure(0, weight=1)
 
     uf_var = ctk.StringVar()
-    ur = ctk.CTkFrame(unlk, fg_color="transparent")
+    ur = ctk.CTkFrame(unl, fg_color="transparent")
     ur.pack(padx=10, pady=(10, 6), fill="x")
     ctk.CTkEntry(ur, textvariable=uf_var, placeholder_text="Select encrypted PDF…"
                  ).pack(side="left", fill="x", expand=True, padx=(0, 6))
@@ -300,12 +291,12 @@ def open_password_window(parent: ctk.CTk) -> None:
 
     enable_drop(ur, lambda path: uf_var.set(path) if path.lower().endswith(".pdf") else None)
 
-    ctk.CTkLabel(unlk, text="Password:", font=ctk.CTkFont(size=12), anchor="w"
+    ctk.CTkLabel(unl, text="Password:", font=ctk.CTkFont(size=12), anchor="w"
                  ).pack(padx=10, pady=(10, 2), fill="x")
-    unlk_pw = ctk.CTkEntry(unlk, show="●")
+    unlk_pw = ctk.CTkEntry(unl, show="●")
     unlk_pw.pack(padx=10, fill="x")
 
-    unlk_status = ctk.CTkLabel(unlk, text="", font=ctk.CTkFont(size=11))
+    unlk_status = ctk.CTkLabel(unl, text="", font=ctk.CTkFont(size=11))
     unlk_status.pack(pady=4)
 
     def _unlock():
@@ -332,5 +323,7 @@ def open_password_window(parent: ctk.CTk) -> None:
             unlk_status.configure(text=f"Error: {exc}")
             messagebox.showerror("Error", str(exc), parent=win)
 
-    ctk.CTkButton(unlk, text="🔓  Remove Password", fg_color="#10B981", hover_color="#059669",
+    ctk.CTkButton(unl, text="Remove Password", fg_color="#10B981", hover_color="#059669",
                   command=_unlock).pack(padx=10, pady=(4, 10), fill="x")
+
+    return win

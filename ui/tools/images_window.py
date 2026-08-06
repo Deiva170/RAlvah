@@ -15,12 +15,8 @@ import customtkinter as ctk
 
 # ── Images → PDF ──────────────────────────────────────────────────────────
 
-def open_img_to_pdf_window(parent: ctk.CTk) -> None:
-    win = ctk.CTkToplevel(parent)
-    win.title("Images → PDF")
-    win.geometry("650x520")
-    win.resizable(False, False)
-    win.grab_set()
+def open_img_to_pdf_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    win = ctk.CTkFrame(parent, fg_color="transparent")
 
     files: list[str] = []
     listbox_var = tk.StringVar()
@@ -134,15 +130,13 @@ def open_img_to_pdf_window(parent: ctk.CTk) -> None:
                                 hover_color="#059669", height=38, command=_convert)
     convert_btn.pack(padx=16, pady=(4, 12), fill="x")
 
+    return win
+
 
 # ── PDF → Images ─────────────────────────────────────────────────────────
 
-def open_pdf_to_img_window(parent: ctk.CTk) -> None:
-    win = ctk.CTkToplevel(parent)
-    win.title("PDF → Images")
-    win.geometry("550x380")
-    win.resizable(False, False)
-    win.grab_set()
+def open_pdf_to_img_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    win = ctk.CTkFrame(parent, fg_color="transparent")
 
     ctk.CTkLabel(win, text="PDF → Images", font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(12, 4))
     ctk.CTkLabel(win, text="Render PDF pages to image files", font=ctk.CTkFont(size=12)).pack()
@@ -235,3 +229,5 @@ def open_pdf_to_img_window(parent: ctk.CTk) -> None:
 
     cancel_btn = ctk.CTkButton(btn_row, text="Cancel", fg_color="#EF4444",
                                hover_color="#DC2626", height=38, width=90, command=_cancel)
+
+    return win

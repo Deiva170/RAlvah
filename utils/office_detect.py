@@ -1,12 +1,12 @@
 """
 utils/office_detect.py
-Detect whether Microsoft Office COM automation is available.
+Detect whether the portable LibreOffice conversion engine is available.
 Cached so the check only runs once per session.
 """
 from __future__ import annotations
 
-import platform
 import functools
+import os
 
 
 @functools.lru_cache(maxsize=1)
@@ -14,23 +14,17 @@ def is_office_available() -> tuple[bool, str]:
     """
     Returns (available: bool, message: str).
 
-    Checks:
-      1. Running on Windows.
-      2. pywin32 is installed.
-      3. Word.Application COM object can be created (and is immediately quit).
+    Checks whether the portable LibreOffice ``soffice.exe`` exists at the
+    expected path relative to the project root.
     """
-    if platform.system() != "Windows":
-        return False, "Office → PDF requires Windows."
+    from modules.convert import _get_soffice_path
 
-    try:
-        import win32com.client as win32
-    except ImportError:
-        return False, "pywin32 not installed. Run: pip install pywin32"
+    soffice = _get_soffice_path()
+    if os.path.exists(soffice):
+        return True, "LibreOffice conversion engine detected."
 
-    try:
-        app = win32.gencache.EnsureDispatch("Word.Application")
-        app.Visible = False
-        app.Quit()
-        return True, "Microsoft Office (Word) detected."
-    except Exception as exc:
-        return False, f"Microsoft Office not found: {exc}"
+    return (
+        False,
+        "Conversion engine missing. "
+        "Place LibreOfficePortable in the application root folder.",
+    )

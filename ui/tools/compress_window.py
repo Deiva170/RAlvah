@@ -12,12 +12,8 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 
-def open_compress_window(parent: ctk.CTk) -> None:
-    win = ctk.CTkToplevel(parent)
-    win.title("Compress PDF")
-    win.geometry("520x400")
-    win.resizable(False, False)
-    win.grab_set()
+def open_compress_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    win = ctk.CTkFrame(parent, fg_color="transparent")
 
     ctk.CTkLabel(win, text="Compress PDF", font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(12, 4))
     ctk.CTkLabel(win, text="Reduce file size by re-encoding images", font=ctk.CTkFont(size=12)).pack()
@@ -131,3 +127,5 @@ def open_compress_window(parent: ctk.CTk) -> None:
 
     cancel_btn = ctk.CTkButton(btn_row, text="Cancel", fg_color="#6B7280",
                                hover_color="#4B5563", height=38, width=90, command=_cancel)
+
+    return win

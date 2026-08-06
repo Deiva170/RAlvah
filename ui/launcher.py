@@ -1,6 +1,10 @@
 import customtkinter as ctk
 import threading
 from typing import Callable
+from PIL import Image
+from pathlib import Path
+
+from utils.i18n import tr
 
 
 # ---------------------------------------------------------------------------
@@ -9,178 +13,120 @@ from typing import Callable
 
 TOOL_CATEGORIES = [
     {
-        "label": "OCR",
+        "label_key": "cat_pdf_tools",
         "tools": [
             {
-                "id": "ocr_flash",
-                "name": "Flash OCR",
-                "icon": "⚡",
-                "desc": "Fast text extraction for clean documents",
+                "id": "ocr",
+                "name_key": "tool_ocr_title",
+                "desc_key": "tool_ocr_desc",
                 "color": "#F59E0B",
             },
             {
-                "id": "ocr_precise",
-                "name": "Precise OCR",
-                "icon": "🔬",
-                "desc": "Pre-processed extraction for degraded scans",
-                "color": "#8B5CF6",
-            },
-        ],
-    },
-    {
-        "label": "PDF Tools",
-        "tools": [
-            {
                 "id": "pdf_merge",
-                "name": "Merge PDF",
-                "icon": "🔀",
-                "desc": "Combine multiple PDFs into one",
+                "name_key": "tool_merge_title",
+                "desc_key": "tool_merge_desc",
                 "color": "#3B82F6",
             },
             {
                 "id": "pdf_split",
-                "name": "Split PDF",
-                "icon": "✂️",
-                "desc": "Extract pages or split into separate files",
+                "name_key": "tool_split_title",
+                "desc_key": "tool_split_desc",
                 "color": "#3B82F6",
             },
             {
                 "id": "pdf_rotate",
-                "name": "Rotate & Reorder",
-                "icon": "🔄",
-                "desc": "Rotate pages and reorder document layout",
+                "name_key": "tool_rotate_title",
+                "desc_key": "tool_rotate_desc",
                 "color": "#3B82F6",
             },
             {
                 "id": "pdf_watermark",
-                "name": "Watermark",
-                "icon": "🖋️",
-                "desc": "Stamp text or image watermarks on pages",
+                "name_key": "tool_watermark_title",
+                "desc_key": "tool_watermark_desc",
                 "color": "#3B82F6",
             },
             {
                 "id": "pdf_sign",
-                "name": "Sign PDF",
-                "icon": "✍️",
-                "desc": "Place a signature image onto a PDF page",
+                "name_key": "tool_sign_title",
+                "desc_key": "tool_sign_desc",
                 "color": "#3B82F6",
             },
-        ],
-    },
-    {
-        "label": "Images & PDF",
-        "tools": [
             {
                 "id": "img_to_pdf",
-                "name": "Images → PDF",
-                "icon": "🖼️",
-                "desc": "Convert JPG / PNG images to a PDF file",
+                "name_key": "tool_img_pdf_title",
+                "desc_key": "tool_img_pdf_desc",
                 "color": "#10B981",
             },
             {
                 "id": "pdf_to_img",
-                "name": "PDF → Images",
-                "icon": "📷",
-                "desc": "Render PDF pages to JPG or PNG images",
+                "name_key": "tool_pdf_img_title",
+                "desc_key": "tool_pdf_img_desc",
                 "color": "#10B981",
             },
-        ],
-    },
-    {
-        "label": "Optimize",
-        "tools": [
             {
                 "id": "pdf_compress",
-                "name": "Compress PDF",
-                "icon": "📦",
-                "desc": "Reduce file size by downscaling images",
+                "name_key": "tool_compress_title",
+                "desc_key": "tool_compress_desc",
                 "color": "#EF4444",
             },
-        ],
-    },
-    {
-        "label": "Convert",
-        "tools": [
             {
                 "id": "html_to_pdf",
-                "name": "HTML → PDF",
-                "icon": "🌐",
-                "desc": "Render an HTML file or URL into a PDF",
+                "name_key": "tool_html_pdf_title",
+                "desc_key": "tool_html_pdf_desc",
                 "color": "#6366F1",
             },
             {
                 "id": "pdf_to_docx",
-                "name": "PDF → Word",
-                "icon": "📝",
-                "desc": "Export PDF content to an editable .docx",
+                "name_key": "tool_pdf_word_title",
+                "desc_key": "tool_pdf_word_desc",
                 "color": "#6366F1",
             },
             {
                 "id": "pdf_to_xlsx",
-                "name": "PDF → Excel",
-                "icon": "📊",
-                "desc": "Extract tables from PDF into .xlsx sheets",
+                "name_key": "tool_pdf_excel_title",
+                "desc_key": "tool_pdf_excel_desc",
                 "color": "#6366F1",
             },
             {
                 "id": "pdf_to_pptx",
-                "name": "PDF → PowerPoint",
-                "icon": "📽️",
-                "desc": "Convert PDF pages to PPTX slides",
+                "name_key": "tool_pdf_ppt_title",
+                "desc_key": "tool_pdf_ppt_desc",
                 "color": "#6366F1",
             },
             {
                 "id": "office_to_pdf",
-                "name": "Office → PDF",
-                "icon": "🏢",
-                "desc": "Convert Word / Excel / PPTX via MS Office",
+                "name_key": "tool_office_pdf_title",
+                "desc_key": "tool_office_pdf_desc",
                 "color": "#6366F1",
             },
-        ],
-    },
-    {
-        "label": "Utilities",
-        "tools": [
             {
                 "id": "pdf_metadata",
-                "name": "Metadata Editor",
-                "icon": "🏷️",
-                "desc": "View and edit PDF document properties",
+                "name_key": "tool_metadata_title",
+                "desc_key": "tool_metadata_desc",
                 "color": "#0EA5E9",
             },
             {
                 "id": "pdf_page_numbers",
-                "name": "Page Numbers",
-                "icon": "🔢",
-                "desc": "Stamp page numbers onto every page",
+                "name_key": "tool_page_numbers_title",
+                "desc_key": "tool_page_numbers_desc",
                 "color": "#0EA5E9",
             },
             {
                 "id": "pdf_password",
-                "name": "Password",
-                "icon": "🔐",
-                "desc": "Protect or unlock a password-protected PDF",
+                "name_key": "tool_password_title",
+                "desc_key": "tool_password_desc",
                 "color": "#0EA5E9",
             },
             {
                 "id": "ocr_batch",
-                "name": "Batch OCR",
-                "icon": "📂",
-                "desc": "OCR every image/PDF in a folder at once",
+                "name_key": "tool_batch_ocr_title",
+                "desc_key": "tool_batch_ocr_desc",
                 "color": "#0EA5E9",
             },
             {
                 "id": "batch_process",
-                "name": "Batch Process",
-                "icon": "⚙️",
-                "desc": "Compress, rotate or convert a whole folder of PDFs",
-                "color": "#0EA5E9",
-            },
-            {
-                "id": "settings",
-                "name": "Settings",
-                "icon": "🔧",
-                "desc": "Configure app preferences and defaults",
+                "name_key": "tool_batch_process_title",
+                "desc_key": "tool_batch_process_desc",
                 "color": "#0EA5E9",
             },
         ],
@@ -193,37 +139,37 @@ TOOL_CATEGORIES = [
 
 PALETTE = {
     "dark": {
-        "bg": "#1A1A2E",
-        "sidebar": "#16213E",
-        "card": "#0F3460",
-        "card_hover": "#1A4A7A",
-        "card_border": "#1E5F8A",
-        "text_primary": "#E2E8F0",
-        "text_secondary": "#94A3B8",
-        "text_muted": "#64748B",
-        "header_bg": "#0D1B2A",
-        "section_label": "#475569",
-        "accent": "#3B82F6",
-        "status_bg": "#0D1B2A",
+        "bg": "#1E1E2E",
+        "sidebar": "#1A1B26",
+        "card": "#252B3B",
+        "card_hover": "#292E42",
+        "card_border": "#3B4252",
+        "text_primary": "#FFFFFF",
+        "text_secondary": "#A9B1D6",
+        "text_muted": "#565F89",
+        "header_bg": "#1A1B26",
+        "section_label": "#7AA2F7",
+        "accent": "#3D59A1",
+        "status_bg": "#1A1B26",
     },
     "light": {
-        "bg": "#F1F5F9",
-        "sidebar": "#E2E8F0",
+        "bg": "#F3F2F1",
+        "sidebar": "#FFFFFF",
         "card": "#FFFFFF",
-        "card_hover": "#EFF6FF",
-        "card_border": "#BFDBFE",
-        "text_primary": "#1E293B",
-        "text_secondary": "#475569",
-        "text_muted": "#94A3B8",
+        "card_hover": "#F3F2F1",
+        "card_border": "#E1DFDD",
+        "text_primary": "#323130",
+        "text_secondary": "#605E5C",
+        "text_muted": "#A19F9D",
         "header_bg": "#FFFFFF",
-        "section_label": "#94A3B8",
-        "accent": "#3B82F6",
-        "status_bg": "#E2E8F0",
+        "section_label": "#605E5C",
+        "accent": "#00BC8C",
+        "status_bg": "#FFFFFF",
     },
 }
 
-GRID_COLUMNS = 4
-CARD_WIDTH = 200
+GRID_COLUMNS = 5
+CARD_WIDTH = 180
 CARD_HEIGHT = 120
 CARD_PADX = 8
 CARD_PADY = 8
@@ -268,35 +214,33 @@ class ToolCard(ctk.CTkFrame):
     def _build(self, p: dict):
         self.columnconfigure(0, weight=1)
 
-        self._icon_label = ctk.CTkLabel(
-            self,
-            text=self._tool["icon"],
-            font=ctk.CTkFont(size=30),
-            text_color=self._tool["color"],
-        )
-        self._icon_label.grid(row=0, column=0, padx=12, pady=(18, 2), sticky="w")
+        # Draw a small accent color bar instead of an icon
+        self._accent_bar = ctk.CTkFrame(self, fg_color=self._tool.get("color", p["accent"]), height=4, corner_radius=0)
+        self._accent_bar.grid(row=0, column=0, sticky="ew")
 
         self._name_label = ctk.CTkLabel(
             self,
-            text=self._tool["name"],
-            font=ctk.CTkFont(size=13, weight="bold"),
+            text=tr(self._tool["name_key"]),
+            font=ctk.CTkFont(size=14, weight="bold"),
             text_color=p["text_primary"],
             anchor="w",
         )
-        self._name_label.grid(row=1, column=0, padx=12, pady=(0, 2), sticky="ew")
+        self._name_label.grid(row=1, column=0, padx=14, pady=(16, 4), sticky="w")
 
         self._desc_label = ctk.CTkLabel(
             self,
-            text=self._tool["desc"],
-            font=ctk.CTkFont(size=10),
+            text=tr(self._tool["desc_key"]),
+            font=ctk.CTkFont(size=12),
             text_color=p["text_secondary"],
-            anchor="w",
-            wraplength=CARD_WIDTH - 24,
+            anchor="nw",
+            justify="left",
+            wraplength=CARD_WIDTH - 28,
         )
-        self._desc_label.grid(row=2, column=0, padx=12, pady=(0, 12), sticky="ew")
+        self._desc_label.grid(row=2, column=0, padx=14, pady=(0, 10), sticky="nw")
+        self.rowconfigure(2, weight=1)
 
     def _bind_hover(self):
-        widgets = [self, self._icon_label, self._name_label, self._desc_label]
+        widgets = [self, self._name_label, self._desc_label]
         for w in widgets:
             w.bind("<Enter>", self._on_enter)
             w.bind("<Leave>", self._on_leave)
@@ -332,10 +276,13 @@ class LauncherWindow(ctk.CTk):
         self._palette = PALETTE["dark"]
         self._cards: list[ToolCard] = []
         self._section_labels: list[ctk.CTkLabel] = []
-        self._status_text = ctk.StringVar(value="Ready")
+        self._status_text = ctk.StringVar(value=tr("status_ready"))
+        self._open_tabs = {}
+        self._active_tab = "home"
 
         self._configure_window()
         self._build_header()
+        self._build_tab_bar()
         self._build_body()
         self._build_status_bar()
 
@@ -344,12 +291,12 @@ class LauncherWindow(ctk.CTk):
     # ------------------------------------------------------------------
 
     def _configure_window(self):
-        self.title("AlvaPDF — PDF & Document Processing Hub")
+        self.title("AlvaPDF")
         self.geometry("1050x680")
         self.minsize(800, 540)
         self.configure(fg_color=self._palette["bg"])
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_rowconfigure(2, weight=1)
 
     # ------------------------------------------------------------------
     # Header
@@ -364,88 +311,157 @@ class LauncherWindow(ctk.CTk):
         self._header.grid_propagate(False)
         self._header.columnconfigure(1, weight=1)
 
-        # App logo / name
-        self._logo_label = ctk.CTkLabel(
-            self._header,
-            text="  📄 AlvaPDF",
-            font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
-            text_color=p["text_primary"],
-        )
+        # Load App Logo (Dynamically switches based on theme)
+        # dark_image is used when in dark mode (PDF(1) -> light logo for dark bg)
+        # light_image is used when in light mode (dark logo for white bg)
+        assets_dir = Path(__file__).parent.parent / "assets"
+        try:
+            logo_img = ctk.CTkImage(
+                light_image=Image.open(assets_dir / "logo_light.png"),
+                dark_image=Image.open(assets_dir / "logo_dark.png"),
+                size=(32, 32)
+            )
+            self._logo_label = ctk.CTkLabel(
+                self._header,
+                text=" AlvaPDF",
+                image=logo_img,
+                compound="left",
+                font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
+                text_color=p["text_primary"],
+            )
+        except Exception:
+            # Fallback if images are missing
+            self._logo_label = ctk.CTkLabel(
+                self._header,
+                text="AlvaPDF",
+                font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
+                text_color=p["text_primary"],
+            )
+            
         self._logo_label.grid(row=0, column=0, padx=20, pady=18, sticky="w")
 
         # Tagline
         self._tagline = ctk.CTkLabel(
             self._header,
-            text="PDF & Document Processing Hub",
+            text=tr("header_subtitle"),
             font=ctk.CTkFont(size=12),
             text_color=p["text_muted"],
         )
         self._tagline.grid(row=0, column=1, padx=0, pady=18, sticky="w")
 
-        # Controls (search + theme toggle)
+        # Controls (theme toggle + settings)
         controls = ctk.CTkFrame(self._header, fg_color="transparent")
         controls.grid(row=0, column=2, padx=16, pady=12, sticky="e")
 
-        self._search_var = ctk.StringVar()
-        self._search_var.trace_add("write", self._on_search_change)
+        try:
+            theme_img = ctk.CTkImage(
+                light_image=Image.open(assets_dir / "theme_sun.png"),
+                dark_image=Image.open(assets_dir / "theme_moon.png"),
+                size=(18, 18)
+            )
+            self._theme_btn = ctk.CTkButton(
+                controls,
+                text="",
+                image=theme_img,
+                width=36,
+                height=36,
+                corner_radius=18,
+                fg_color=p["card"],
+                hover_color=p["card_hover"],
+                text_color=p["text_primary"],
+                font=ctk.CTkFont(size=14),
+                command=self._toggle_theme,
+            )
+        except Exception:
+            self._theme_btn = ctk.CTkButton(
+                controls,
+                text="",
+                width=36,
+                height=36,
+                corner_radius=18,
+                fg_color=p["card"],
+                hover_color=p["card_hover"],
+                text_color=p["text_primary"],
+                font=ctk.CTkFont(size=14),
+                command=self._toggle_theme,
+            )
+        self._theme_btn.grid(row=0, column=0, padx=(0, 10))
 
-        self._search_entry = ctk.CTkEntry(
+        self._settings_btn = ctk.CTkButton(
             controls,
-            placeholder_text="🔍  Search tools…",
-            textvariable=self._search_var,
-            width=200,
-            height=36,
-            corner_radius=18,
-        )
-        self._search_entry.grid(row=0, column=0, padx=(0, 10))
-
-        self._theme_btn = ctk.CTkButton(
-            controls,
-            text="☀️",
+            text="⚙",
             width=36,
             height=36,
             corner_radius=18,
             fg_color=p["card"],
             hover_color=p["card_hover"],
             text_color=p["text_primary"],
-            font=ctk.CTkFont(size=16),
-            command=self._toggle_theme,
+            font=ctk.CTkFont(size=18),
+            command=lambda: self._open_tool("settings"),
         )
-        self._theme_btn.grid(row=0, column=1)
+        self._settings_btn.grid(row=0, column=1)
 
     # ------------------------------------------------------------------
-    # Body (scrollable grid)
+    # Tab Bar
+    # ------------------------------------------------------------------
+
+    def _build_tab_bar(self):
+        p = self._palette
+        self._tab_bar_outer = ctk.CTkFrame(self, fg_color=p["header_bg"], corner_radius=0, height=44)
+        self._tab_bar_outer.grid(row=1, column=0, sticky="ew")
+        self._tab_bar_outer.grid_propagate(False)
+
+        self._tab_bar = ctk.CTkScrollableFrame(self._tab_bar_outer, orientation="horizontal", 
+                                               height=44, fg_color="transparent",
+                                               scrollbar_button_color=p["card_border"],
+                                               scrollbar_button_hover_color=p["accent"])
+        self._tab_bar.pack(fill="both", expand=True, padx=4)
+
+        color_card = (PALETTE["light"]["card"], PALETTE["dark"]["card"])
+        color_card_hover = (PALETTE["light"]["card_hover"], PALETTE["dark"]["card_hover"])
+        color_text = (PALETTE["light"]["text_primary"], PALETTE["dark"]["text_primary"])
+
+        self._home_btn = ctk.CTkButton(
+            self._tab_bar, text=tr("tab_home"), width=80, height=28, corner_radius=8,
+            fg_color=color_card, hover_color=color_card_hover, text_color=color_text,
+            command=lambda: self._switch_tab("home")
+        )
+        self._home_btn.pack(side="left", padx=4, pady=2)
+
+    # ------------------------------------------------------------------
+    # Body (Content Area)
     # ------------------------------------------------------------------
 
     def _build_body(self):
         p = self._palette
 
-        self._body_outer = ctk.CTkFrame(self, fg_color=p["bg"], corner_radius=0)
-        self._body_outer.grid(row=1, column=0, sticky="nsew")
-        self._body_outer.grid_columnconfigure(0, weight=1)
-        self._body_outer.grid_rowconfigure(0, weight=1)
+        self._content_area = ctk.CTkFrame(self, fg_color=p["bg"], corner_radius=0)
+        self._content_area.grid(row=2, column=0, sticky="nsew")
+        self._content_area.grid_columnconfigure(0, weight=1)
+        self._content_area.grid_rowconfigure(0, weight=1)
 
-        self._scroll = ctk.CTkScrollableFrame(
-            self._body_outer,
+        self._home_frame = ctk.CTkScrollableFrame(
+            self._content_area,
             fg_color=p["bg"],
             corner_radius=0,
             scrollbar_button_color=p["card_border"],
             scrollbar_button_hover_color=p["accent"],
         )
-        self._scroll.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
-        self._scroll.columnconfigure(0, weight=1)
+        self._home_frame.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
+        self._home_frame.columnconfigure(0, weight=1)
 
         self._populate_grid(TOOL_CATEGORIES)
 
     def _populate_grid(self, categories: list):
         p = self._palette
         row_cursor = 0
+        idx = 0
 
         for cat in categories:
             # Section header
             section_lbl = ctk.CTkLabel(
-                self._scroll,
-                text=cat["label"].upper(),
+                self._home_frame,
+                text=tr(cat["label_key"]).upper(),
                 font=ctk.CTkFont(size=10, weight="bold"),
                 text_color=p["section_label"],
                 anchor="w",
@@ -463,7 +479,7 @@ class LauncherWindow(ctk.CTk):
 
             # Separator line
             sep = ctk.CTkFrame(
-                self._scroll, height=1, fg_color=p["card_border"], corner_radius=0
+                self._home_frame, height=1, fg_color=p["card_border"], corner_radius=0
             )
             sep.grid(
                 row=row_cursor,
@@ -483,7 +499,7 @@ class LauncherWindow(ctk.CTk):
                     row_cursor += 1
 
                 card = ToolCard(
-                    self._scroll,
+                    self._home_frame,
                     tool=tool,
                     palette=p,
                     on_click=self._open_tool,
@@ -501,7 +517,7 @@ class LauncherWindow(ctk.CTk):
 
         # Configure grid columns to expand evenly
         for c in range(GRID_COLUMNS):
-            self._scroll.columnconfigure(c, weight=1, uniform="card_col")
+            self._home_frame.columnconfigure(c, weight=1, uniform="card_col")
 
     # ------------------------------------------------------------------
     # Status bar
@@ -512,7 +528,7 @@ class LauncherWindow(ctk.CTk):
         self._status_bar = ctk.CTkFrame(
             self, fg_color=p["status_bg"], corner_radius=0, height=28
         )
-        self._status_bar.grid(row=2, column=0, sticky="ew")
+        self._status_bar.grid(row=3, column=0, sticky="ew")
         self._status_bar.grid_propagate(False)
         self._status_bar.columnconfigure(1, weight=1)
 
@@ -528,7 +544,7 @@ class LauncherWindow(ctk.CTk):
         tool_count = sum(len(c["tools"]) for c in TOOL_CATEGORIES)
         self._count_label = ctk.CTkLabel(
             self._status_bar,
-            text=f"{tool_count} tools available",
+            text=tr("status_tools_available", tool_count),
             font=ctk.CTkFont(size=11),
             text_color=p["text_muted"],
             anchor="e",
@@ -540,26 +556,88 @@ class LauncherWindow(ctk.CTk):
     # ------------------------------------------------------------------
 
     def _open_tool(self, tool_id: str):
-        """Dispatch to the appropriate tool window."""
-        # Find human-readable name for status
+        """Dispatch to the appropriate tool window, creating a tab if needed."""
+        if tool_id in self._open_tabs:
+            self._switch_tab(tool_id)
+            return
+
         name = tool_id
+        if tool_id == "settings":
+            name = tr("Settings")
+            
         for cat in TOOL_CATEGORIES:
             for t in cat["tools"]:
                 if t["id"] == tool_id:
-                    name = t["name"]
+                    name = tr(t["name_key"])
                     break
 
-        self._status_text.set(f"Opening: {name}…")
+        self._status_text.set(tr("status_opening", name))
 
-        # Tool window registry — modules will register here as they are built
         from ui import tool_registry
         handler = tool_registry.get(tool_id)
-        if handler:
-            self.after(50, lambda: handler(self))
-        else:
+        if not handler:
             self._show_coming_soon(name)
+            self.after(3000, lambda: self._status_text.set(tr("status_ready")))
+            return
 
-        self.after(3000, lambda: self._status_text.set("Ready"))
+        color_card = (PALETTE["light"]["card"], PALETTE["dark"]["card"])
+        color_card_hover = (PALETTE["light"]["card_hover"], PALETTE["dark"]["card_hover"])
+        color_text = (PALETTE["light"]["text_primary"], PALETTE["dark"]["text_primary"])
+
+        btn = ctk.CTkButton(
+            self._tab_bar, text=name, width=100, height=28, corner_radius=8,
+            fg_color=color_card, hover_color=color_card_hover, text_color=color_text,
+            command=lambda tid=tool_id: self._switch_tab(tid)
+        )
+        btn.pack(side="left", padx=(4, 1), pady=2)
+        
+        close_btn = ctk.CTkButton(
+            self._tab_bar, text="X", width=28, height=28, corner_radius=8,
+            fg_color=color_card, hover_color="#D32F2F", text_color=color_text,
+            command=lambda tid=tool_id: self._close_tab(tid)
+        )
+        close_btn.pack(side="left", padx=(1, 4), pady=2)
+
+        tool_frame = handler(self._content_area)
+        tool_frame.grid(row=0, column=0, sticky="nsew")
+
+        self._open_tabs[tool_id] = {
+            "btn": btn,
+            "close_btn": close_btn,
+            "tool_frame": tool_frame
+        }
+        self._switch_tab(tool_id)
+        self.after(1000, lambda: self._status_text.set(tr("status_ready")))
+
+    def _switch_tab(self, tool_id: str):
+        color_card = (PALETTE["light"]["card"], PALETTE["dark"]["card"])
+        color_accent = (PALETTE["light"]["accent"], PALETTE["dark"]["accent"])
+
+        self._home_frame.grid_remove()
+        self._home_btn.configure(fg_color=color_card)
+        for tid, data in self._open_tabs.items():
+            data["tool_frame"].grid_remove()
+            data["btn"].configure(fg_color=color_card)
+            data["close_btn"].configure(fg_color=color_card)
+            
+        if tool_id == "home":
+            self._home_frame.grid()
+            self._home_btn.configure(fg_color=color_accent)
+        elif tool_id in self._open_tabs:
+            self._open_tabs[tool_id]["tool_frame"].grid()
+            self._open_tabs[tool_id]["btn"].configure(fg_color=color_accent)
+            self._open_tabs[tool_id]["close_btn"].configure(fg_color=color_accent)
+            
+        self._active_tab = tool_id
+
+    def _close_tab(self, tool_id: str):
+        if tool_id in self._open_tabs:
+            data = self._open_tabs.pop(tool_id)
+            data["btn"].destroy()
+            data["close_btn"].destroy()
+            data["tool_frame"].destroy()
+            if self._active_tab == tool_id:
+                self._switch_tab("home")
 
     def _show_coming_soon(self, name: str):
         dlg = ctk.CTkToplevel(self)
@@ -571,43 +649,27 @@ class LauncherWindow(ctk.CTk):
 
         ctk.CTkLabel(
             dlg,
-            text=f"🚧  {name}",
+            text=name,
             font=ctk.CTkFont(size=16, weight="bold"),
             text_color=self._palette["text_primary"],
         ).pack(pady=(28, 6))
 
         ctk.CTkLabel(
             dlg,
-            text="This module is not yet implemented.\nCome back soon!",
+            text=tr("msg_not_implemented"),
             font=ctk.CTkFont(size=12),
             text_color=self._palette["text_secondary"],
         ).pack(pady=(0, 18))
 
-        ctk.CTkButton(dlg, text="Close", width=100, command=dlg.destroy).pack()
-
-    def _on_search_change(self, *_args):
-        query = self._search_var.get().strip().lower()
-        for card in self._cards:
-            tool = card._tool
-            visible = (
-                query == ""
-                or query in tool["name"].lower()
-                or query in tool["desc"].lower()
-            )
-            if visible:
-                card.grid()
-            else:
-                card.grid_remove()
+        ctk.CTkButton(dlg, text=tr("btn_close"), width=100, command=dlg.destroy).pack()
 
     def _toggle_theme(self):
         if self._appearance == "dark":
             self._appearance = "light"
             ctk.set_appearance_mode("light")
-            self._theme_btn.configure(text="🌙")
         else:
             self._appearance = "dark"
             ctk.set_appearance_mode("dark")
-            self._theme_btn.configure(text="☀️")
 
         self._palette = PALETTE[self._appearance]
         self._apply_palette()
@@ -623,8 +685,27 @@ class LauncherWindow(ctk.CTk):
             hover_color=p["card_hover"],
             text_color=p["text_primary"],
         )
-        self._body_outer.configure(fg_color=p["bg"])
-        self._scroll.configure(fg_color=p["bg"])
+        self._settings_btn.configure(
+            fg_color=p["card"],
+            hover_color=p["card_hover"],
+            text_color=p["text_primary"],
+        )
+        self._tab_bar_outer.configure(fg_color=p["header_bg"])
+        self._tab_bar.configure(fg_color="transparent")
+        if self._active_tab == "home":
+            self._home_btn.configure(fg_color=p["accent"], text_color=p["text_primary"], hover_color=p["card_hover"])
+        else:
+            self._home_btn.configure(fg_color=p["card"], text_color=p["text_primary"], hover_color=p["card_hover"])
+            
+        for tid, data in self._open_tabs.items():
+            data["close_btn"].configure(fg_color=p["card"], text_color=p["text_primary"])
+            if self._active_tab == tid:
+                data["btn"].configure(fg_color=p["accent"], text_color=p["text_primary"], hover_color=p["card_hover"])
+            else:
+                data["btn"].configure(fg_color=p["card"], text_color=p["text_primary"], hover_color=p["card_hover"])
+
+        self._content_area.configure(fg_color=p["bg"])
+        self._home_frame.configure(fg_color=p["bg"])
         self._status_bar.configure(fg_color=p["status_bg"])
         self._status_label.configure(text_color=p["text_muted"])
         self._count_label.configure(text_color=p["text_muted"])

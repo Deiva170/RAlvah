@@ -5,3 +5,4 @@ GitInstaller.exe
 *.spec
 build/
 dist/
+LibreOfficePortable/

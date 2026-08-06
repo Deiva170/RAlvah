@@ -25,22 +25,18 @@ _FILETYPES = [
 ]
 
 _MODE_DESC = {
-    "flash": "⚡ Flash — Best for clean, digital documents. Fast direct pass-through to the OCR engine.",
+    "flash": "Flash — Best for clean, digital documents. Fast direct pass-through to the OCR engine.",
     "precise": (
-        "🔬 Precise — Pre-processes the image (denoise, adaptive binarize, deskew) "
+        "Precise — Pre-processes the image (denoise, adaptive binarize, deskew) "
         "before OCR. Slower but significantly more accurate on degraded or scanned documents."
     ),
 }
 
 
-class OCRWindow(ctk.CTkToplevel):
+class OCRWindow(ctk.CTkFrame):
 
-    def __init__(self, parent: ctk.CTk):
-        super().__init__(parent)
-        self.title("AlvaPDF — OCR")
-        self.geometry("880x700")
-        self.minsize(680, 520)
-        self.grab_set()
+    def __init__(self, parent):
+        super().__init__(parent, fg_color="transparent")
 
         self._source_path: Path | None = None
         self._running = False
@@ -58,13 +54,7 @@ class OCRWindow(ctk.CTkToplevel):
         self.rowconfigure(3, weight=1)
 
         # ── Row 0: Title bar ──────────────────────────────────────────
-        title_bar = ctk.CTkFrame(self, corner_radius=0, height=52)
-        title_bar.grid(row=0, column=0, sticky="ew")
-        title_bar.grid_propagate(False)
-        ctk.CTkLabel(
-            title_bar, text="🔍  OCR — Text Extraction",
-            font=ctk.CTkFont(size=18, weight="bold"),
-        ).grid(row=0, column=0, padx=20, pady=12, sticky="w")
+        pass
 
         # ── Row 1: header_frame — mode selector + description ─────────
         header_frame = ctk.CTkFrame(self, fg_color="transparent")
@@ -75,7 +65,7 @@ class OCRWindow(ctk.CTkToplevel):
                      font=ctk.CTkFont(size=12)).grid(row=0, column=0, padx=(0, 8), sticky="w")
         self._mode_var = ctk.StringVar(value="flash")
         self._mode_seg = ctk.CTkSegmentedButton(
-            header_frame, values=["⚡ Flash", "🔬 Precise"],
+            header_frame, values=["Flash", "Precise"],
             variable=self._mode_var, command=self._on_mode_change,
         )
         self._mode_seg.grid(row=0, column=1, sticky="w")
@@ -93,7 +83,7 @@ class OCRWindow(ctk.CTkToplevel):
         action_frame.columnconfigure(1, weight=1)
 
         self._file_btn = ctk.CTkButton(
-            action_frame, text="📂  Open File", width=150, command=self._pick_file,
+            action_frame, text="Open File", width=150, command=self._pick_file,
         )
         self._file_btn.grid(row=0, column=0, padx=(0, 12))
 
@@ -104,13 +94,13 @@ class OCRWindow(ctk.CTkToplevel):
         self._file_label.grid(row=0, column=1, sticky="ew")
 
         self._run_btn = ctk.CTkButton(
-            action_frame, text="▶  Run OCR", width=120,
+            action_frame, text="Run OCR", width=120,
             state="disabled", command=self._run_ocr,
         )
         self._run_btn.grid(row=0, column=2, padx=(10, 6))
 
         self._cancel_btn = ctk.CTkButton(
-            action_frame, text="⏹  Cancel", width=100,
+            action_frame, text="Cancel", width=100,
             fg_color="#DC2626", hover_color="#B91C1C",
             state="disabled", command=self._request_cancel,
         )
@@ -163,28 +153,28 @@ class OCRWindow(ctk.CTkToplevel):
         btn_row.columnconfigure(0, weight=1)
 
         self._copy_btn = ctk.CTkButton(
-            btn_row, text="📋  Copy", width=90,
+            btn_row, text="Copy", width=90,
             fg_color="transparent", border_width=1,
             state="disabled", command=self._copy_text,
         )
         self._copy_btn.grid(row=0, column=1, padx=(0, 6))
 
         self._save_txt_btn = ctk.CTkButton(
-            btn_row, text="💾  Save .txt", width=110,
+            btn_row, text="Save .txt", width=110,
             fg_color="transparent", border_width=1,
             state="disabled", command=self._save_text,
         )
         self._save_txt_btn.grid(row=0, column=2, padx=(0, 6))
 
         self._save_pdf_btn = ctk.CTkButton(
-            btn_row, text="📄  Save PDF", width=110,
+            btn_row, text="Save PDF", width=110,
             fg_color="transparent", border_width=1,
             state="disabled", command=self._save_pdf,
         )
         self._save_pdf_btn.grid(row=0, column=3, padx=(0, 6))
 
         self._save_search_btn = ctk.CTkButton(
-            btn_row, text="🔍  Searchable PDF", width=150,
+            btn_row, text="Searchable PDF", width=150,
             fg_color="transparent", border_width=1,
             state="disabled", command=self._save_searchable_pdf,
         )
@@ -220,6 +210,12 @@ class OCRWindow(ctk.CTkToplevel):
     def _run_ocr(self):
         if not self._source_path or self._running:
             return
+
+        # ── Concurrency gate ──────────────────────────────────────────
+        from utils.task_limiter import check_can_start
+        if not check_can_start(self):
+            return
+
         self._running = True
         self._cancel_requested = False
         self._raw_pages = []
@@ -227,6 +223,9 @@ class OCRWindow(ctk.CTkToplevel):
         self._clear_output()
         self._progress.set(0)
         self._status_var.set("Initialising OCR engine…")
+
+        from utils.task_limiter import acquire
+        acquire()
 
         threading.Thread(
             target=self._ocr_worker,
@@ -272,6 +271,9 @@ class OCRWindow(ctk.CTkToplevel):
             self.after(0, self._on_ocr_cancelled)
         except Exception as exc:
             self.after(0, self._on_ocr_error, str(exc))
+        finally:
+            from utils.task_limiter import release
+            release()
 
     def _on_ocr_done(self, text: str, raw_pages: list, provider: str):
         self._running = False
@@ -389,8 +391,8 @@ class OCRWindow(ctk.CTkToplevel):
         self._cancel_btn.configure(state="normal" if busy else "disabled")
 
 
-def open_ocr_window(parent: ctk.CTk):
-    OCRWindow(parent)
+def open_ocr_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    return OCRWindow(parent)
 
 
 
@@ -398,19 +400,15 @@ def open_ocr_window(parent: ctk.CTk):
 # Batch OCR window
 # ---------------------------------------------------------------------------
 
-class BatchOCRWindow(ctk.CTkToplevel):
+class BatchOCRWindow(ctk.CTkFrame):
     """
     Process an entire folder of images / PDFs and save results to a chosen
     output folder.  Supports both Flash and Precise modes and all three
     export formats (txt / text-PDF / searchable-PDF).
     """
 
-    def __init__(self, parent: ctk.CTk):
-        super().__init__(parent)
-        self.title("AlvaPDF — Batch OCR")
-        self.geometry("680x540")
-        self.minsize(560, 440)
-        self.grab_set()
+    def __init__(self, parent):
+        super().__init__(parent, fg_color="transparent")
 
         self._running = False
         self._cancel = threading.Event()
@@ -487,7 +485,7 @@ class BatchOCRWindow(ctk.CTkToplevel):
         btn_row = ctk.CTkFrame(self, fg_color="transparent")
         btn_row.pack(padx=16, pady=(4, 14), fill="x")
 
-        self._run_btn = ctk.CTkButton(btn_row, text="▶  Start Batch OCR",
+        self._run_btn = ctk.CTkButton(btn_row, text="Start Batch OCR",
                                       fg_color="#3B82F6", hover_color="#2563EB",
                                       height=36, command=self._run)
         self._run_btn.pack(side="left", fill="x", expand=True)
@@ -528,6 +526,14 @@ class BatchOCRWindow(ctk.CTkToplevel):
         self._cancel_btn.configure(state="normal")
         self._progress.set(0)
         self._status_var.set("Scanning folder…")
+
+        # ── Concurrency gate ──────────────────────────────────────────
+        from utils.task_limiter import check_can_start, acquire
+        if not check_can_start(self):
+            self._run_btn.configure(state="normal")
+            self._cancel_btn.configure(state="disabled")
+            return
+        acquire()
 
         threading.Thread(target=self._worker, args=(in_dir, out_dir), daemon=True).start()
 
@@ -605,10 +611,13 @@ class BatchOCRWindow(ctk.CTkToplevel):
         self.after(0, self._status_var.set, summary)
         self.after(0, self._reset_ui)
 
+        from utils.task_limiter import release
+        release()
+
     def _reset_ui(self):
         self._run_btn.configure(state="normal")
         self._cancel_btn.configure(state="disabled")
 
 
-def open_batch_ocr_window(parent: ctk.CTk):
-    BatchOCRWindow(parent)
+def open_batch_ocr_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    return BatchOCRWindow(parent)

@@ -10,8 +10,7 @@ tool_registry: dict[str, Callable] = {}
 # ── Module 1: OCR ─────────────────────────────────────────────────────────
 from ui.tools.ocr_window import open_ocr_window
 
-tool_registry["ocr_flash"]   = open_ocr_window
-tool_registry["ocr_precise"] = open_ocr_window
+tool_registry["ocr"] = open_ocr_window
 
 # ── Module 2: Core PDF Operations ─────────────────────────────────────────
 from ui.tools.pdf_ops_window import (

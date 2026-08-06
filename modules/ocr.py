@@ -7,12 +7,12 @@ Precise OCR: image → OpenCV preprocessing → RapidOCR (degraded/scanned docs)
 
 PDF inputs are rendered page-by-page via pypdfium2 before OCR.
 
-GPU acceleration: Attempts CUDA → DirectML (discrete GPU preferred) → CPU.
+GPU acceleration: Uses utils.hardware for smart provider selection —
+  discrete GPU → CUDA/DirectML, integrated-only → CPU.
 The active provider is available via get_active_provider().
 """
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 from typing import Callable
 
@@ -21,88 +21,7 @@ import numpy as np
 import pypdfium2 as pdfium
 from rapidocr_onnxruntime import RapidOCR
 
-# ---------------------------------------------------------------------------
-# GPU provider detection
-# ---------------------------------------------------------------------------
-
-_INTEGRATED_GPU_KEYWORDS = (
-    "intel hd graphics",
-    "intel uhd graphics",
-    "intel iris",
-    "intel(r) hd",
-    "intel(r) uhd",
-    "intel(r) iris",
-)
-
-
-def _find_discrete_gpu_dxgi_index() -> int:
-    """
-    Enumerate Win32_VideoController via WMIC and return the 0-based index of
-    the first non-integrated GPU adapter. Returns 0 as a safe default.
-    """
-    try:
-        result = subprocess.run(
-            ["wmic", "path", "win32_VideoController", "get", "Name"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        names = [
-            line.strip()
-            for line in result.stdout.splitlines()
-            if line.strip() and line.strip().lower() != "name"
-        ]
-        for idx, name in enumerate(names):
-            name_lower = name.lower()
-            if not any(kw in name_lower for kw in _INTEGRATED_GPU_KEYWORDS):
-                return idx
-    except Exception:
-        pass
-    return 0
-
-
-def _build_providers() -> list:
-    """
-    Build an ONNX Runtime provider list with this priority:
-      1. CUDAExecutionProvider   (NVIDIA — needs onnxruntime-gpu)
-      2. DmlExecutionProvider    (DirectML, targeting discrete GPU — needs onnxruntime-directml)
-      3. CPUExecutionProvider    (always available, guaranteed fallback)
-
-    Each provider is tested for availability before being added so the
-    returned list is safe to pass directly to an InferenceSession.
-    """
-    try:
-        import onnxruntime as ort
-        available = set(ort.get_available_providers())
-    except Exception:
-        return ["CPUExecutionProvider"]
-
-    providers: list = []
-
-    if "CUDAExecutionProvider" in available:
-        providers.append("CUDAExecutionProvider")
-
-    if "DmlExecutionProvider" in available:
-        device_id = _find_discrete_gpu_dxgi_index()
-        providers.append(("DmlExecutionProvider", {"device_id": device_id}))
-
-    providers.append("CPUExecutionProvider")
-    return providers
-
-
-def _provider_label(providers: list) -> str:
-    """Return a human-readable name for the first (highest-priority) provider."""
-    if not providers:
-        return "CPU"
-    first = providers[0]
-    name = first[0] if isinstance(first, tuple) else first
-    mapping = {
-        "CUDAExecutionProvider": "NVIDIA CUDA (GPU)",
-        "DmlExecutionProvider": "DirectML (GPU)",
-        "CPUExecutionProvider": "CPU",
-        "AzureExecutionProvider": "CPU",
-    }
-    return mapping.get(name, name.replace("ExecutionProvider", ""))
+from utils.hardware import build_ocr_providers, provider_label
 
 
 # ---------------------------------------------------------------------------
@@ -118,8 +37,8 @@ def _get_engine() -> RapidOCR:
     if _engine is not None:
         return _engine
 
-    providers = _build_providers()
-    _active_provider = _provider_label(providers)
+    providers = build_ocr_providers()
+    _active_provider = provider_label(providers)
 
     # Attempt 1: pass providers kwarg (supported in rapidocr >= 1.4)
     try:

@@ -827,39 +827,29 @@ class SignTab(ctk.CTkFrame):
 # Main window  (sidebar preview + tabbed tools)
 # ---------------------------------------------------------------------------
 
-_TAB_NAMES = ["🔀  Merge", "✂️  Split", "🔄  Rotate & Reorder", "🖋️  Watermark", "✍️  Sign"]
+_TAB_NAMES = ["Merge", "Split", "Rotate & Reorder", "Watermark", "Sign"]
 _TOOL_IDS  = ["pdf_merge", "pdf_split", "pdf_rotate", "pdf_watermark", "pdf_sign"]
 
 
-class PDFOpsWindow(ctk.CTkToplevel):
+class PDFOpsWindow(ctk.CTkFrame):
 
-    def __init__(self, parent: ctk.CTk, initial_tab: str = "pdf_merge"):
-        super().__init__(parent)
-        self.title("AlvaPDF — PDF Tools")
-        self.geometry("1180x680")
-        self.minsize(900, 540)
-        self.grab_set()
+    def __init__(self, parent, initial_tab: str = "pdf_merge"):
+        super().__init__(parent, fg_color="transparent")
 
         self.columnconfigure(0, weight=0)
         self.columnconfigure(1, weight=1)
         self.rowconfigure(1, weight=1)
 
-        # Title bar
-        title_bar = ctk.CTkFrame(self, corner_radius=0, height=52)
-        title_bar.grid(row=0, column=0, columnspan=2, sticky="ew")
-        title_bar.grid_propagate(False)
-        ctk.CTkLabel(title_bar, text="📄  PDF Tools",
-                     font=ctk.CTkFont(size=18, weight="bold")
-                     ).grid(row=0, column=0, padx=20, pady=12, sticky="w")
+        # Title bar omitted as it's now handled by the launcher tabs
 
         # Left: Preview panel
         from ui.widgets.pdf_preview import PDFPreviewPanel
         self._preview = PDFPreviewPanel(self, width=420, height=500)
         self._preview.grid(row=1, column=0, padx=(10, 4), pady=(6, 0), sticky="ns")
 
-        # Right: Tab view
-        self._tabs = ctk.CTkTabview(self, anchor="nw")
-        self._tabs.grid(row=1, column=1, sticky="nsew", padx=(4, 10), pady=(6, 0))
+        # Right: Content view
+        self._content = ctk.CTkFrame(self, fg_color="transparent")
+        self._content.grid(row=1, column=1, sticky="nsew", padx=(4, 10), pady=(6, 0))
 
         # Shared status bar
         self._status = StatusBar(self)
@@ -874,19 +864,16 @@ class PDFOpsWindow(ctk.CTkToplevel):
             "pdf_sign":      lambda parent: SignTab(parent, self._status, self._preview),
         }
 
-        for name, tid in zip(_TAB_NAMES, _TOOL_IDS):
-            self._tabs.add(name)
-            frame = tab_builders[tid](self._tabs.tab(name))
-            frame.pack(fill="both", expand=True)
-
+        # Render requested tool directly
         if initial_tab in _TOOL_IDS:
             idx = _TOOL_IDS.index(initial_tab)
-            self._tabs.set(_TAB_NAMES[idx])
+            frame = tab_builders[initial_tab](self._content)
+            frame.pack(fill="both", expand=True)
 
 
 def _make_opener(tool_id: str):
-    def opener(parent: ctk.CTk):
-        PDFOpsWindow(parent, initial_tab=tool_id)
+    def opener(parent):
+        return PDFOpsWindow(parent, initial_tab=tool_id)
     return opener
 
 

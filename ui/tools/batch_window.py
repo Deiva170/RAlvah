@@ -12,12 +12,8 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 
-def open_batch_window(parent: ctk.CTk) -> None:
-    win = ctk.CTkToplevel(parent)
-    win.title("AlvaPDF — Batch Process")
-    win.geometry("680x560")
-    win.minsize(560, 460)
-    win.grab_set()
+def open_batch_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    win = ctk.CTkFrame(parent, fg_color="transparent")
 
     ctk.CTkLabel(win, text="Batch Process",
                  font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(14, 2))
@@ -180,7 +176,7 @@ def open_batch_window(parent: ctk.CTk) -> None:
 
     btn_row = ctk.CTkFrame(win, fg_color="transparent")
     btn_row.pack(padx=16, pady=(4, 14), fill="x")
-    run_btn = ctk.CTkButton(btn_row, text="▶  Start", fg_color="#3B82F6",
+    run_btn = ctk.CTkButton(btn_row, text="Start", fg_color="#3B82F6",
                             hover_color="#2563EB", height=36, command=_run)
     run_btn.pack(side="left", fill="x", expand=True)
     cancel_btn = ctk.CTkButton(btn_row, text="Cancel", fg_color="#EF4444",
@@ -188,3 +184,5 @@ def open_batch_window(parent: ctk.CTk) -> None:
                                state="disabled",
                                command=lambda: cancel_flag.set())
     cancel_btn.pack(side="right", padx=(6, 0))
+
+    return win

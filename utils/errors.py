@@ -16,8 +16,8 @@ _PATTERNS: list[tuple[str, str]] = [
     (r"permission denied",   "Access denied. The file may be open in another app."),
     (r"no tables found",     "No tables were detected in this PDF."),
     (r"incorrect password",  "Incorrect password. Please try again."),
-    (r"office.*not.*install|com.*error|dispatch",
-                             "Microsoft Office is not installed or COM automation failed."),
+    (r"soffice|libreoffice|conversion engine",
+                             "LibreOffice conversion engine is not available. Check that LibreOfficePortable is installed."),
     (r"no module named",     "A required library is not installed. Run: pip install -r requirements.txt"),
     (r"disk.*full|no space", "Not enough disk space to save the output file."),
 ]
@@ -25,10 +25,11 @@ _PATTERNS: list[tuple[str, str]] = [
 
 def friendly(exc: Exception) -> str:
     """Return a human-readable error message for a given exception."""
+    from utils.i18n import tr
     msg = str(exc).lower()
     for pattern, friendly_msg in _PATTERNS:
         if re.search(pattern, msg, re.IGNORECASE):
-            return friendly_msg
+            return tr(friendly_msg)
     raw = str(exc)
     if len(raw) > 200:
         raw = raw[:200] + "…"

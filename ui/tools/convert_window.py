@@ -29,12 +29,8 @@ def _conversion_window(
     accent: str = "#6366F1",
     accent_hover: str = "#4F46E5",
     extra_options: dict | None = None,
-) -> None:
-    win = ctk.CTkToplevel(parent)
-    win.title(title)
-    win.geometry("550x340")
-    win.resizable(False, False)
-    win.grab_set()
+) -> ctk.CTkFrame:
+    win = ctk.CTkFrame(parent, fg_color="transparent")
 
     ctk.CTkLabel(win, text=title, font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(12, 4))
     ctk.CTkLabel(win, text=subtitle, font=ctk.CTkFont(size=12)).pack()
@@ -75,6 +71,12 @@ def _conversion_window(
         if not src or not os.path.isfile(src):
             messagebox.showwarning("No file", f"Select a valid {input_label.lower()}.", parent=win)
             return
+
+        # ── Concurrency gate ──────────────────────────────────────────
+        from utils.task_limiter import check_can_start, acquire, release
+        if not check_can_start(win):
+            return
+
         default_name = Path(src).stem + output_ext
         from utils.config import get as cfg_get
         _init_dir = cfg_get("default_output_dir", "") or None
@@ -92,6 +94,7 @@ def _conversion_window(
         progress.set(0)
 
         def _run():
+            acquire()
             try:
                 import importlib, inspect
                 mod_name, fn_name = convert_fn_path.rsplit(".", 1)
@@ -132,6 +135,7 @@ def _conversion_window(
                 win.after(0, lambda: status_label.configure(text=f"Error: {msg}"))
                 win.after(0, lambda: messagebox.showerror("Error", msg, parent=win))
             finally:
+                release()
                 win.after(0, lambda: convert_btn.configure(state="normal"))
                 win.after(0, lambda: cancel_btn.pack_forget())
 
@@ -146,27 +150,27 @@ def _conversion_window(
 
     cancel_btn = ctk.CTkButton(btn_row, text="Cancel", fg_color="#6B7280",
                                hover_color="#4B5563", height=38, width=90, command=_cancel)
-
+    return win
 
 # ---------------------------------------------------------------------------
 # Public openers
 # ---------------------------------------------------------------------------
 
-def open_html_to_pdf_window(parent: ctk.CTk) -> None:
-    _conversion_window(
+def open_html_to_pdf_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    return _conversion_window(
         parent,
         title="HTML → PDF",
-        subtitle="Render an HTML file to PDF via WeasyPrint",
+        subtitle="Render an HTML file into a PDF document",
         input_label="Select HTML file...",
-        input_filetypes=[("HTML", "*.html *.htm"), ("All", "*.*")],
+        input_filetypes=[("HTML files", "*.html *.htm"), ("All files", "*.*")],
         output_ext=".pdf",
         output_filetypes=[("PDF", "*.pdf")],
-        convert_fn_path="modules.convert.html_to_pdf",
+        convert_fn_path="modules.convert.html_to_pdf"
     )
 
 
-def open_pdf_to_docx_window(parent: ctk.CTk) -> None:
-    _conversion_window(
+def open_pdf_to_docx_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    return _conversion_window(
         parent,
         title="PDF → Word",
         subtitle="Extract text and tables from PDF into .docx",
@@ -174,12 +178,12 @@ def open_pdf_to_docx_window(parent: ctk.CTk) -> None:
         input_filetypes=[("PDF", "*.pdf")],
         output_ext=".docx",
         output_filetypes=[("Word", "*.docx")],
-        convert_fn_path="modules.convert.pdf_to_docx",
+        convert_fn_path="modules.convert.pdf_to_docx"
     )
 
 
-def open_pdf_to_xlsx_window(parent: ctk.CTk) -> None:
-    _conversion_window(
+def open_pdf_to_xlsx_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    return _conversion_window(
         parent,
         title="PDF → Excel",
         subtitle="Extract tables from PDF into .xlsx spreadsheet",
@@ -187,12 +191,12 @@ def open_pdf_to_xlsx_window(parent: ctk.CTk) -> None:
         input_filetypes=[("PDF", "*.pdf")],
         output_ext=".xlsx",
         output_filetypes=[("Excel", "*.xlsx")],
-        convert_fn_path="modules.convert.pdf_to_xlsx",
+        convert_fn_path="modules.convert.pdf_to_xlsx"
     )
 
 
-def open_pdf_to_pptx_window(parent: ctk.CTk) -> None:
-    _conversion_window(
+def open_pdf_to_pptx_window(parent: ctk.CTk) -> ctk.CTkFrame:
+    return _conversion_window(
         parent,
         title="PDF → PowerPoint",
         subtitle="Convert PDF pages to PPTX slides (as images)",
@@ -204,20 +208,24 @@ def open_pdf_to_pptx_window(parent: ctk.CTk) -> None:
     )
 
 
-def open_office_to_pdf_window(parent: ctk.CTk) -> None:
+def open_office_to_pdf_window(parent: ctk.CTk) -> ctk.CTkFrame:
     from utils.office_detect import is_office_available
     from tkinter import messagebox
     ok, msg = is_office_available()
     if not ok:
-        messagebox.showwarning("Office → PDF", f"{msg}\n\nThis tool requires Microsoft Office installed on your machine.", parent=parent)
-        return
-    _conversion_window(
+        messagebox.showwarning(
+            "Office → PDF",
+            f"{msg}\n\nPlace the LibreOfficePortable folder in the application root directory.",
+            parent=parent,
+        )
+        return ctk.CTkFrame(parent, fg_color="transparent")
+    return _conversion_window(
         parent,
         title="Office → PDF",
-        subtitle="Convert Word / Excel / PPTX via MS Office COM",
+        subtitle="Convert Word / Excel / PPTX to PDF (LibreOffice)",
         input_label="Select Office file...",
         input_filetypes=[("Office", "*.docx *.doc *.xlsx *.xls *.pptx *.ppt *.rtf *.csv"), ("All", "*.*")],
         output_ext=".pdf",
         output_filetypes=[("PDF", "*.pdf")],
-        convert_fn_path="modules.convert.office_to_pdf",
+        convert_fn_path="modules.convert.office_to_pdf"
     )
