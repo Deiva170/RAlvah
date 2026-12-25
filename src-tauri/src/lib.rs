@@ -1,0 +1,70 @@
+pub mod commands;
+pub mod config;
+pub mod hardware;
+pub mod ocr;
+pub mod office;
+pub mod pdf_ops;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .setup(|app| {
+            use tauri::Manager;
+            let settings = config::load_settings();
+            let dark = settings.theme != "light";
+            if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "windows")]
+                {
+                    if window_vibrancy::apply_mica(&window, Some(dark)).is_err() {
+                        let tint = if dark {
+                            Some((12, 15, 22, 180))
+                        } else {
+                            Some((244, 246, 250, 195))
+                        };
+                        let _ = window_vibrancy::apply_acrylic(&window, tint);
+                    }
+                }
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_startup_files,
+            commands::read_file_bytes,
+            commands::save_text_file,
+            commands::load_settings,
+            commands::save_settings,
+            commands::get_hardware_info,
+            commands::load_editable_document,
+            commands::save_editable_document,
+            commands::convert_pdf_for_edit,
+            commands::office_to_pdf,
+            commands::html_to_pdf,
+            commands::pdf_to_pdfa,
+            commands::pdf_info,
+            commands::merge_pdfs,
+            commands::split_pdf,
+            commands::rotate_pdf,
+            commands::organize_pdf,
+            commands::crop_pdf,
+            commands::add_watermark,
+            commands::add_signature,
+            commands::add_page_numbers,
+            commands::set_metadata,
+            commands::protect_pdf,
+            commands::unlock_pdf,
+            commands::compress_pdf,
+            commands::redact_pdf,
+            commands::flatten_pdf,
+            commands::repair_pdf,
+            commands::compare_pdfs,
+            commands::images_to_pdf,
+            commands::pdf_to_images,
+            commands::run_ocr,
+            commands::save_searchable_pdf,
+            commands::batch_ocr_folder,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running RAlvah");
+}

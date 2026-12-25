@@ -1,0 +1,235 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+const MAX_RECENT_FILES: usize = 20;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct AppSettings {
+    pub language: String,
+    pub theme: String,
+    pub recent_files: Vec<String>,
+    pub ocr_mode: String,
+    pub gpu_mode: String,
+    pub book_view: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            language: "es".to_string(),
+            theme: "dark".to_string(),
+            recent_files: Vec::new(),
+            ocr_mode: "flash".to_string(),
+            gpu_mode: "auto".to_string(),
+            book_view: false,
+        }
+    }
+}
+
+pub fn settings_path() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("RAlvah")
+        .join("settings.json")
+}
+
+fn legacy_settings_path() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("AlvahPDF")
+        .join("settings.json")
+}
+
+pub fn load_settings() -> AppSettings {
+    load_settings_with_fallback(&settings_path(), &legacy_settings_path())
+}
+
+pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
+    save_settings_to(&settings_path(), settings)
+}
+
+pub fn push_recent_file(path: &str) -> Result<(), String> {
+    push_recent_file_in(&settings_path(), path)
+}
+
+fn load_settings_with_fallback(primary: &Path, legacy: &Path) -> AppSettings {
+    if primary.is_file() {
+        load_settings_from(primary)
+    } else if legacy.is_file() {
+        load_settings_from(legacy)
+    } else {
+        AppSettings::default()
+    }
+}
+
+fn load_settings_from(path: &Path) -> AppSettings {
+    let raw = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(_) => return AppSettings::default(),
+    };
+    serde_json::from_str::<AppSettings>(&raw).unwrap_or_default()
+}
+
+fn save_settings_to(path: &Path, settings: &AppSettings) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("Invalid settings path: {}", path.display()))?;
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("Failed to create settings directory {}: {e}", parent.display()))?;
+
+    let json = serde_json::to_string_pretty(settings)
+        .map_err(|e| format!("Failed to serialize settings: {e}"))?;
+
+    let tmp_name = format!(".settings-{}.tmp", Uuid::new_v4());
+    let tmp_path = parent.join(tmp_name);
+    {
+        let mut f = fs::File::create(&tmp_path)
+            .map_err(|e| format!("Failed to create temp settings file: {e}"))?;
+        f.write_all(json.as_bytes())
+            .map_err(|e| format!("Failed to write temp settings file: {e}"))?;
+        f.sync_all()
+            .map_err(|e| format!("Failed to sync temp settings file: {e}"))?;
+    }
+
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to finalize settings file {}: {e}", path.display()));
+    }
+    Ok(())
+}
+
+fn push_recent_file_in(settings_file: &Path, file_path: &str) -> Result<(), String> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let mut settings = load_settings_from(settings_file);
+    let normalized = trimmed.replace('\\', "/").to_lowercase();
+    settings
+        .recent_files
+        .retain(|p| p.replace('\\', "/").to_lowercase() != normalized);
+    settings.recent_files.insert(0, trimmed.to_string());
+    settings.recent_files.truncate(MAX_RECENT_FILES);
+    save_settings_to(settings_file, &settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_settings_file() -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("ralvah_cfg_test_{}", Uuid::new_v4()));
+        let file = dir.join("settings.json");
+        (dir, file)
+    }
+
+    #[test]
+    fn test_settings_path_uses_ralvah() {
+        let p = settings_path();
+        assert_eq!(p.file_name().and_then(|s| s.to_str()), Some("settings.json"));
+        assert_eq!(
+            p.parent().and_then(|d| d.file_name()).and_then(|s| s.to_str()),
+            Some("RAlvah")
+        );
+    }
+
+    #[test]
+    fn test_load_settings_falls_back_to_legacy_path() {
+        let base = std::env::temp_dir().join(format!("ralvah_cfg_legacy_{}", Uuid::new_v4()));
+        let primary = base.join("RAlvah").join("settings.json");
+        let legacy = base.join("AlvahPDF").join("settings.json");
+        let legacy_settings = AppSettings {
+            language: "en".to_string(),
+            theme: "light".to_string(),
+            recent_files: vec!["C:/docs/legacy.pdf".to_string()],
+            ocr_mode: "pro".to_string(),
+            gpu_mode: "force".to_string(),
+            book_view: true,
+        };
+        save_settings_to(&legacy, &legacy_settings).unwrap();
+        assert_eq!(load_settings_with_fallback(&primary, &legacy), legacy_settings);
+
+        // Once primary exists, it takes precedence over legacy
+        let mut primary_settings = legacy_settings.clone();
+        primary_settings.language = "es".to_string();
+        save_settings_to(&primary, &primary_settings).unwrap();
+        assert_eq!(load_settings_with_fallback(&primary, &legacy), primary_settings);
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_default_settings() {
+        let s = AppSettings::default();
+        assert_eq!(s.language, "es");
+        assert_eq!(s.theme, "dark");
+        assert!(s.recent_files.is_empty());
+        assert_eq!(s.ocr_mode, "flash");
+        assert_eq!(s.gpu_mode, "auto");
+        assert!(!s.book_view);
+    }
+
+    #[test]
+    fn test_atomic_save_and_load_roundtrip() {
+        let (dir, file) = temp_settings_file();
+        let original = AppSettings {
+            language: "en".to_string(),
+            theme: "light".to_string(),
+            recent_files: vec!["C:/docs/a.pdf".to_string()],
+            ocr_mode: "pro".to_string(),
+            gpu_mode: "force".to_string(),
+            book_view: true,
+        };
+        save_settings_to(&file, &original).expect("save should succeed");
+        let loaded = load_settings_from(&file);
+        assert_eq!(loaded, original);
+
+        // Overwrite existing file atomically
+        let mut updated = original.clone();
+        updated.language = "es".to_string();
+        save_settings_to(&file, &updated).expect("overwrite should succeed");
+        assert_eq!(load_settings_from(&file), updated);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_load_missing_or_corrupt_returns_default() {
+        let (dir, file) = temp_settings_file();
+        assert_eq!(load_settings_from(&file), AppSettings::default());
+
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&file, "{ invalid json").unwrap();
+        assert_eq!(load_settings_from(&file), AppSettings::default());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_push_recent_file_dedup_and_cap() {
+        let (dir, file) = temp_settings_file();
+        for i in 0..25 {
+            push_recent_file_in(&file, &format!("C:/docs/file_{i}.pdf")).unwrap();
+        }
+        let s = load_settings_from(&file);
+        assert_eq!(s.recent_files.len(), 20);
+        assert_eq!(s.recent_files[0], "C:/docs/file_24.pdf");
+
+        // Case-insensitive & slash-normalized dedup moves item to front
+        push_recent_file_in(&file, r"c:\docs\FILE_10.pdf").unwrap();
+        let s2 = load_settings_from(&file);
+        assert_eq!(s2.recent_files.len(), 20);
+        assert_eq!(s2.recent_files[0], r"c:\docs\FILE_10.pdf");
+        let count_10 = s2
+            .recent_files
+            .iter()
+            .filter(|p| p.to_lowercase().contains("file_10.pdf"))
+            .count();
+        assert_eq!(count_10, 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
