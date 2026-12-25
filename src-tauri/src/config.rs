@@ -15,6 +15,12 @@ pub struct AppSettings {
     pub ocr_mode: String,
     pub gpu_mode: String,
     pub book_view: bool,
+    pub ai_enabled: bool,
+    pub ai_provider: String,
+    pub ai_api_key: String,
+    pub ai_model: String,
+    pub ai_base_url: String,
+    pub ai_tutorial_seen: bool,
 }
 
 impl Default for AppSettings {
@@ -26,6 +32,12 @@ impl Default for AppSettings {
             ocr_mode: "flash".to_string(),
             gpu_mode: "auto".to_string(),
             book_view: false,
+            ai_enabled: false,
+            ai_provider: "gemini".to_string(),
+            ai_api_key: String::new(),
+            ai_model: "gemini-2.5-flash".to_string(),
+            ai_base_url: String::new(),
+            ai_tutorial_seen: false,
         }
     }
 }
@@ -81,7 +93,12 @@ fn save_settings_to(path: &Path, settings: &AppSettings) -> Result<(), String> {
     fs::create_dir_all(parent)
         .map_err(|e| format!("Failed to create settings directory {}: {e}", parent.display()))?;
 
-    let json = serde_json::to_string_pretty(settings)
+    let mut sanitized = settings.clone();
+    if sanitized.ai_api_key.trim().is_empty() {
+        sanitized.ai_enabled = false;
+    }
+
+    let json = serde_json::to_string_pretty(&sanitized)
         .map_err(|e| format!("Failed to serialize settings: {e}"))?;
 
     let tmp_name = format!(".settings-{}.tmp", Uuid::new_v4());
@@ -149,6 +166,7 @@ mod tests {
             ocr_mode: "pro".to_string(),
             gpu_mode: "force".to_string(),
             book_view: true,
+            ..Default::default()
         };
         save_settings_to(&legacy, &legacy_settings).unwrap();
         assert_eq!(load_settings_with_fallback(&primary, &legacy), legacy_settings);
@@ -183,6 +201,7 @@ mod tests {
             ocr_mode: "pro".to_string(),
             gpu_mode: "force".to_string(),
             book_view: true,
+            ..Default::default()
         };
         save_settings_to(&file, &original).expect("save should succeed");
         let loaded = load_settings_from(&file);
@@ -205,6 +224,33 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(&file, "{ invalid json").unwrap();
         assert_eq!(load_settings_from(&file), AppSettings::default());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_ai_settings_clear_key_disables_ai() {
+        let (dir, file) = temp_settings_file();
+        let active = AppSettings {
+            ai_enabled: true,
+            ai_provider: "openai".to_string(),
+            ai_api_key: "sk-test-12345".to_string(),
+            ai_model: "gpt-4o-mini".to_string(),
+            ..Default::default()
+        };
+        save_settings_to(&file, &active).unwrap();
+        let loaded = load_settings_from(&file);
+        assert!(loaded.ai_enabled);
+        assert_eq!(loaded.ai_api_key, "sk-test-12345");
+
+        let cleared = AppSettings {
+            ai_enabled: true, // should be forced false when key is blank
+            ai_api_key: "   ".to_string(),
+            ..loaded
+        };
+        save_settings_to(&file, &cleared).unwrap();
+        let loaded_cleared = load_settings_from(&file);
+        assert!(!loaded_cleared.ai_enabled);
+
         let _ = fs::remove_dir_all(&dir);
     }
 

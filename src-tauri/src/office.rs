@@ -1,16 +1,15 @@
+use crate::pdf_layout::{
+    extract_pdf_slides_for_pptx, extract_pdf_tables_for_xlsx, extract_pdf_visual_document,
+    PageLayoutMeta, PptxElement, PptxPageSlide, TableBorderStyle,
+};
 use crate::pdf_ops::bind_pdfium;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use calamine::{open_workbook_auto, Data, Reader};
-use image::ImageFormat;
-use pdfium_render::prelude::{
-    PdfDocument, PdfFontWeight, PdfMatrix, PdfPageObject, PdfPageObjectCommon,
-    PdfPageObjectsCommon, PdfPageText, PdfPathFillMode,
-};
 use quick_xml::events::Event;
 use quick_xml::Reader as XmlReader;
 use regex::Regex;
-use rust_xlsxwriter::Workbook;
+use rust_xlsxwriter::{Color as XlColor, Format as XlFormat, FormatAlign, FormatBorder, Workbook};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -32,6 +31,8 @@ pub enum EditableDocument {
         format: String,
         html: String,
         plain_text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_meta: Option<PageLayoutMeta>,
     },
     Spreadsheet {
         format: String,
@@ -327,14 +328,6 @@ fn attr_value_by_local(e: &quick_xml::events::BytesStart<'_>, target: &[u8]) -> 
 // Color, font & inline CSS style helpers
 // ---------------------------------------------------------------------------
 
-fn rgb_to_hex(r: u8, g: u8, b: u8) -> String {
-    format!("#{:02X}{:02X}{:02X}", r, g, b)
-}
-
-fn is_near_white(r: u8, g: u8, b: u8) -> bool {
-    r >= 245 && g >= 245 && b >= 245
-}
-
 fn normalize_css_color_hex(raw: &str) -> Option<String> {
     let s = raw.trim();
     if s.is_empty() {
@@ -435,86 +428,6 @@ fn format_pt(pt: f32) -> String {
     }
 }
 
-fn clean_pdf_font_family(raw_name: &str) -> String {
-    let mut name = raw_name.trim().to_string();
-    if name.is_empty() {
-        return String::new();
-    }
-    // Strip subset prefix like "ABCDEF+Helvetica"
-    if let Some(plus) = name.find('+') {
-        if plus == 6 && name[..6].chars().all(|c| c.is_ascii_uppercase()) {
-            name = name[plus + 1..].to_string();
-        }
-    }
-    // Strip common style suffixes after '-' or ','
-    if let Some(comma) = name.find(',') {
-        name.truncate(comma);
-    }
-    let lower_full = name.to_lowercase();
-    for suffix in [
-        "-identity-h",
-        "-bolditalic",
-        "-boldoblique",
-        "-semibolditalic",
-        "-semibold",
-        "-demibold",
-        "-extrabold",
-        "-ultrabold",
-        "-bold",
-        "-italic",
-        "-oblique",
-        "-regular",
-        "-medium",
-        "-light",
-        "-thin",
-        "-black",
-        "-heavy",
-        "-roman",
-        "-psmt",
-        "-mt",
-        "-ps",
-    ] {
-        if lower_full.ends_with(suffix) && name.len() > suffix.len() {
-            name.truncate(name.len() - suffix.len());
-            break;
-        }
-    }
-    let key: String = name
-        .to_lowercase()
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .collect();
-    if key.starts_with("helvetica") || key.starts_with("arial") || key == "sans" {
-        "Arial".to_string()
-    } else if key.starts_with("times") {
-        "Times New Roman".to_string()
-    } else if key.starts_with("courier") {
-        "Courier New".to_string()
-    } else if key.starts_with("calibri") {
-        "Calibri".to_string()
-    } else if key.starts_with("cambria") {
-        "Cambria".to_string()
-    } else if key.starts_with("georgia") {
-        "Georgia".to_string()
-    } else if key.starts_with("verdana") {
-        "Verdana".to_string()
-    } else if key.starts_with("tahoma") {
-        "Tahoma".to_string()
-    } else if key.starts_with("trebuchet") {
-        "Trebuchet MS".to_string()
-    } else if key.starts_with("garamond") {
-        "Garamond".to_string()
-    } else if key.starts_with("roboto") {
-        "Roboto".to_string()
-    } else if key.starts_with("inter") {
-        "Inter".to_string()
-    } else if key.starts_with("segoe") {
-        "Segoe UI".to_string()
-    } else {
-        name.replace(['"', '\''], "").trim().to_string()
-    }
-}
-
 fn clean_css_font_family(raw: &str) -> Option<String> {
     let first = raw.split(',').next()?.trim();
     let unquoted = first.trim_matches(|c| c == '"' || c == '\'').trim();
@@ -534,6 +447,29 @@ struct InlineStyle {
     text_align: Option<String>,
     bold: Option<bool>,
     italic: Option<bool>,
+    width_pct: Option<f32>,
+    width_pt: Option<f32>,
+    margin_left_pt: Option<f32>,
+    margin_top_pt: Option<f32>,
+    margin_bottom_pt: Option<f32>,
+    line_height: Option<f32>,
+    border_color: Option<String>,
+    border_width_pt: Option<f32>,
+}
+
+fn parse_len_pt(raw: &str) -> Option<f32> {
+    let vl = raw.trim().to_lowercase();
+    if let Some(num) = vl.strip_suffix("pt") {
+        num.trim().parse::<f32>().ok().filter(|v| v.is_finite() && *v >= 0.0)
+    } else if let Some(num) = vl.strip_suffix("px") {
+        num.trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(|px| px * 0.75)
+    } else {
+        vl.parse::<f32>().ok().filter(|v| v.is_finite() && *v >= 0.0)
+    }
 }
 
 fn parse_inline_style(style_attr: &str) -> InlineStyle {
@@ -564,22 +500,54 @@ fn parse_inline_style(style_attr: &str) -> InlineStyle {
                 }
             }
             "font-size" => {
-                let vl = val.to_lowercase();
-                if let Some(num) = vl.strip_suffix("pt") {
-                    if let Ok(pt) = num.trim().parse::<f32>() {
-                        if pt.is_finite() && pt > 0.0 {
-                            out.font_size_pt = Some(pt.clamp(6.0, 144.0));
-                        }
-                    }
-                } else if let Some(num) = vl.strip_suffix("px") {
-                    if let Ok(px) = num.trim().parse::<f32>() {
-                        if px.is_finite() && px > 0.0 {
-                            out.font_size_pt = Some((px * 0.75).clamp(6.0, 144.0));
-                        }
-                    }
-                } else if let Ok(pt) = vl.parse::<f32>() {
-                    if pt.is_finite() && pt > 0.0 {
+                if let Some(pt) = parse_len_pt(val) {
+                    if pt > 0.0 {
                         out.font_size_pt = Some(pt.clamp(6.0, 144.0));
+                    }
+                }
+            }
+            "width" => {
+                let vl = val.to_lowercase();
+                if let Some(num) = vl.strip_suffix('%') {
+                    if let Ok(pct) = num.trim().parse::<f32>() {
+                        if pct.is_finite() && pct > 0.0 && pct <= 100.0 {
+                            out.width_pct = Some(pct);
+                        }
+                    }
+                } else if let Some(pt) = parse_len_pt(val) {
+                    if pt > 0.0 {
+                        out.width_pt = Some(pt);
+                    }
+                }
+            }
+            "margin-left" => out.margin_left_pt = parse_len_pt(val),
+            "margin-top" => out.margin_top_pt = parse_len_pt(val),
+            "margin-bottom" => out.margin_bottom_pt = parse_len_pt(val),
+            "line-height" => {
+                let vl = val.to_lowercase();
+                if let Some(pct) = vl.strip_suffix('%') {
+                    if let Ok(n) = pct.trim().parse::<f32>() {
+                        if n.is_finite() && n > 50.0 {
+                            out.line_height = Some((n / 100.0).clamp(0.8, 3.0));
+                        }
+                    }
+                } else if let Ok(n) = vl.parse::<f32>() {
+                    if n.is_finite() && n >= 0.8 && n <= 3.0 {
+                        out.line_height = Some(n);
+                    }
+                }
+            }
+            "border" => {
+                let vl = val.to_lowercase();
+                if vl != "none" && !vl.starts_with("0 ") && !vl.starts_with("0pt") && !vl.starts_with("0px") {
+                    for tok in val.split_whitespace() {
+                        if let Some(hex) = normalize_css_color_hex(tok) {
+                            out.border_color = Some(hex);
+                        } else if let Some(pt) = parse_len_pt(tok) {
+                            if pt > 0.0 && pt <= 8.0 {
+                                out.border_width_pt = Some(pt);
+                            }
+                        }
                     }
                 }
             }
@@ -682,27 +650,47 @@ fn parse_data_image_url(url: &str) -> Option<(&'static str, &'static str, Vec<u8
 // DOCX reader (Full-fidelity: styles, colors, shading, fonts, align, images)
 // ---------------------------------------------------------------------------
 
+fn format_pt_num_clean(v: f32) -> String {
+    let r = (v * 10.0).round() / 10.0;
+    if r.fract().abs() < 0.05 {
+        format!("{:.0}", r)
+    } else {
+        format!("{:.1}", r)
+    }
+}
+
 #[derive(Default, Clone, Debug)]
 struct DocxRun {
     text: String,
     bold: bool,
     italic: bool,
     underline: bool,
+    strike: bool,
+    sup: bool,
+    sub: bool,
     color: Option<String>,        // uppercase RRGGBB
     bg_color: Option<String>,     // uppercase RRGGBB
     font_size_pt: Option<f32>,    // points
     font_family: Option<String>,
     image_data_url: Option<String>,
+    image_w_pt: Option<f32>,
+    image_h_pt: Option<f32>,
 }
 
 #[derive(Default, Clone)]
 struct DocxParagraph {
     heading_level: Option<u8>,
     is_list_item: bool,
+    list_ordered: bool,
     align: Option<String>,
     bg_color: Option<String>,
+    margin_left_pt: Option<f32>,
+    margin_top_pt: Option<f32>,
+    margin_bottom_pt: Option<f32>,
+    line_height: Option<f32>,
     runs: Vec<DocxRun>,
     page_break_before: bool,
+    is_divider_rule: bool,
 }
 
 impl DocxParagraph {
@@ -711,19 +699,30 @@ impl DocxParagraph {
     }
 
     fn is_empty(&self) -> bool {
-        self.runs
-            .iter()
-            .all(|r| r.text.is_empty() && r.image_data_url.is_none())
+        !self.is_divider_rule
+            && self
+                .runs
+                .iter()
+                .all(|r| r.text.is_empty() && r.image_data_url.is_none())
     }
 
     fn to_inner_html(&self) -> String {
         let mut out = String::new();
         for r in &self.runs {
             if let Some(ref url) = r.image_data_url {
-                out.push_str(&format!(
-                    r#"<img src="{}" style="max-width:100%; height:auto;" />"#,
-                    escape_html(url)
-                ));
+                if let (Some(wpt), Some(hpt)) = (r.image_w_pt, r.image_h_pt) {
+                    let ws = format_pt_num_clean(wpt);
+                    let hs = format_pt_num_clean(hpt);
+                    out.push_str(&format!(
+                        r#"<img src="{}" style="width:{ws}pt; max-width:100%; height:auto;" data-pdf-w-pt="{ws}" data-pdf-h-pt="{hs}" />"#,
+                        escape_html(url)
+                    ));
+                } else {
+                    out.push_str(&format!(
+                        r#"<img src="{}" style="max-width:100%; height:auto;" />"#,
+                        escape_html(url)
+                    ));
+                }
             }
             if r.text.is_empty() {
                 continue;
@@ -746,6 +745,14 @@ impl DocxParagraph {
                 chunk = format!(
                     r##"<mark data-color="#{bg}" style="background-color:#{bg};">{chunk}</mark>"##
                 );
+            }
+            if r.sup {
+                chunk = format!("<sup>{chunk}</sup>");
+            } else if r.sub {
+                chunk = format!("<sub>{chunk}</sub>");
+            }
+            if r.strike {
+                chunk = format!("<s>{chunk}</s>");
             }
             if r.underline {
                 chunk = format!("<u>{chunk}</u>");
@@ -771,6 +778,26 @@ impl DocxParagraph {
         if let Some(ref bg) = self.bg_color {
             parts.push(format!("background-color:#{bg}"));
         }
+        if let Some(ml) = self.margin_left_pt {
+            if ml >= 1.0 {
+                parts.push(format!("margin-left:{}pt", format_pt_num_clean(ml)));
+            }
+        }
+        if let Some(mt) = self.margin_top_pt {
+            if mt >= 1.0 {
+                parts.push(format!("margin-top:{}pt", format_pt_num_clean(mt)));
+            }
+        }
+        if let Some(mb) = self.margin_bottom_pt {
+            if mb >= 1.0 {
+                parts.push(format!("margin-bottom:{}pt", format_pt_num_clean(mb)));
+            }
+        }
+        if let Some(lh) = self.line_height {
+            if (lh - 1.15).abs() >= 0.08 {
+                parts.push(format!("line-height:{lh:.2}"));
+            }
+        }
         if parts.is_empty() {
             String::new()
         } else {
@@ -783,7 +810,15 @@ impl DocxParagraph {
 struct ParsedDocxCell {
     paras: Vec<String>,
     bg_color: Option<String>,
+    border_color: Option<String>,
+    border_width_pt: Option<f32>,
+    has_box_border: bool,
     colspan: usize,
+    rowspan: usize,
+    vmerge_restart: bool,
+    vmerge_continue: bool,
+    width_twips: Option<f32>,
+    align: Option<String>,
 }
 
 #[derive(Default)]
@@ -793,6 +828,18 @@ struct DocxTableState {
     in_cell: bool,
     cur_cell: ParsedDocxCell,
     in_tcpr: bool,
+    in_tblpr: bool,
+    in_tbl_borders: bool,
+    in_tc_borders: bool,
+    grid_cols_twips: Vec<f32>,
+    border_top: bool,
+    border_bottom: bool,
+    border_inside_h: bool,
+    border_left: bool,
+    border_right: bool,
+    border_inside_v: bool,
+    borders_seen: bool,
+    border_color: Option<String>,
 }
 
 fn parse_docx_rels(rels_xml: &str) -> HashMap<String, String> {
@@ -863,7 +910,76 @@ fn load_docx_media_data_url(
     None
 }
 
-fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
+fn parse_numbering_ordered_map(numbering_xml: &str) -> HashMap<String, bool> {
+    let mut abs_ordered: HashMap<String, bool> = HashMap::new();
+    let mut num_to_abs: HashMap<String, String> = HashMap::new();
+    let mut cur_abs_id: Option<String> = None;
+    let mut cur_num_id: Option<String> = None;
+
+    let mut reader = XmlReader::from_str(numbering_xml);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => match local_name(e.name().as_ref()) {
+                b"abstractNum" => cur_abs_id = attr_value_by_local(&e, b"abstractNumId"),
+                b"num" => cur_num_id = attr_value_by_local(&e, b"numId"),
+                b"numFmt" => {
+                    if let (Some(ref aid), Some(val)) =
+                        (cur_abs_id.clone(), attr_value_by_local(&e, b"val"))
+                    {
+                        let ordered = !val.eq_ignore_ascii_case("bullet");
+                        abs_ordered.entry(aid.to_string()).or_insert(ordered);
+                    }
+                }
+                b"abstractNumId" => {
+                    if let (Some(ref nid), Some(val)) =
+                        (cur_num_id.clone(), attr_value_by_local(&e, b"val"))
+                    {
+                        num_to_abs.insert(nid.clone(), val);
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Empty(e)) => match local_name(e.name().as_ref()) {
+                b"numFmt" => {
+                    if let (Some(ref aid), Some(val)) =
+                        (cur_abs_id.clone(), attr_value_by_local(&e, b"val"))
+                    {
+                        let ordered = !val.eq_ignore_ascii_case("bullet");
+                        abs_ordered.entry(aid.to_string()).or_insert(ordered);
+                    }
+                }
+                b"abstractNumId" => {
+                    if let (Some(ref nid), Some(val)) =
+                        (cur_num_id.clone(), attr_value_by_local(&e, b"val"))
+                    {
+                        num_to_abs.insert(nid.clone(), val);
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::End(e)) => match local_name(e.name().as_ref()) {
+                b"abstractNum" => cur_abs_id = None,
+                b"num" => cur_num_id = None,
+                _ => {}
+            },
+            Ok(Event::Eof) => break,
+            Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    let mut out = HashMap::new();
+    for (nid, aid) in num_to_abs {
+        if let Some(&ord) = abs_ordered.get(&aid) {
+            out.insert(nid, ord);
+        }
+    }
+    out
+}
+
+fn parse_docx_bytes(path: &str) -> Result<(String, String, Option<PageLayoutMeta>), String> {
     let file = fs::File::open(path).map_err(|e| format!("Failed to open DOCX '{path}': {e}"))?;
     let mut zip = ZipArchive::new(file).map_err(|e| format!("Invalid DOCX archive '{path}': {e}"))?;
 
@@ -872,6 +988,15 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
             let mut s = String::new();
             let _ = entry.read_to_string(&mut s);
             parse_docx_rels(&s)
+        }
+        Err(_) => HashMap::new(),
+    };
+
+    let num_ordered_map: HashMap<String, bool> = match zip.by_name("word/numbering.xml") {
+        Ok(mut entry) => {
+            let mut s = String::new();
+            let _ = entry.read_to_string(&mut s);
+            parse_numbering_ordered_map(&s)
         }
         Err(_) => HashMap::new(),
     };
@@ -890,39 +1015,169 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
 
     let mut html = String::new();
     let mut plain = String::new();
+    let mut page_meta: Option<PageLayoutMeta> = None;
 
     let mut tbl_stack: Vec<DocxTableState> = Vec::new();
     let mut p_stack: Vec<DocxParagraph> = Vec::new();
 
-    let mut in_list = false;
+    let mut in_list: Option<bool> = None; // Some(false) = ul, Some(true) = ol
     let mut in_ppr_depth: usize = 0;
+    let mut in_pbdr = false;
     let mut run_stack: Vec<DocxRun> = Vec::new();
     let mut in_rpr_depth: usize = 0;
     let mut in_t_depth: usize = 0;
+    let mut pending_extent_pt: Option<(f32, f32)> = None;
 
-    let flush_list = |in_list: &mut bool, html: &mut String| {
-        if *in_list {
-            html.push_str("</ul>\n");
-            *in_list = false;
+    let flush_list = |in_list: &mut Option<bool>, html: &mut String| {
+        if let Some(is_ord) = in_list.take() {
+            html.push_str(if is_ord { "</ol>\n" } else { "</ul>\n" });
         }
     };
 
-    let render_table_html = |rows: Vec<Vec<ParsedDocxCell>>| -> String {
-        let mut out = String::from("<table><tbody>\n");
-        let first_row_has_bg = rows
+    let render_table_html = |mut tbl: DocxTableState| -> String {
+        // Compute rowspan from vMerge flags
+        let nrows = tbl.rows.len();
+        for r in 0..nrows {
+            let ncols = tbl.rows[r].len();
+            for c in 0..ncols {
+                if tbl.rows[r][c].vmerge_restart {
+                    let mut span = 1usize;
+                    let mut rr = r + 1;
+                    while rr < nrows {
+                        if let Some(cell_below) = tbl.rows[rr].get(c) {
+                            if cell_below.vmerge_continue {
+                                span += 1;
+                                rr += 1;
+                                continue;
+                            }
+                        }
+                        break;
+                    }
+                    tbl.rows[r][c].rowspan = span;
+                }
+            }
+        }
+
+        // Lossless 1x1 callout box detection (shaded or boxed border single-cell table)
+        if tbl.rows.len() == 1 && tbl.rows[0].len() == 1 {
+            let cell = &tbl.rows[0][0];
+            if cell.bg_color.is_some() || cell.has_box_border {
+                let bg = cell
+                    .bg_color
+                    .as_deref()
+                    .map(|c| format!("background-color:#{c}"))
+                    .unwrap_or_else(|| "background-color:transparent".to_string());
+                let border = if cell.has_box_border {
+                    let bc = cell.border_color.as_deref().unwrap_or("94A3B8");
+                    let bw = cell.border_width_pt.unwrap_or(1.0);
+                    format!("border:{}pt solid #{bc}", format_pt_num_clean(bw))
+                } else {
+                    "border:none".to_string()
+                };
+                let inner: String = cell
+                    .paras
+                    .iter()
+                    .map(|p| {
+                        if p.starts_with("<p") || p.starts_with("<h") || p.starts_with("<ul") || p.starts_with("<ol") || p.starts_with("<table") {
+                            p.clone()
+                        } else {
+                            format!("<p>{p}</p>")
+                        }
+                    })
+                    .collect();
+                return format!(
+                    r#"<div data-callout="true" style="{bg}; {border}; padding:8pt 12pt; border-radius:4pt;">{inner}</div>"#
+                ) + "\n";
+            }
+        }
+
+        // Determine border style from parsed tblBorders
+        let bstyle = if tbl.borders_seen {
+            let has_h = tbl.border_top || tbl.border_bottom || tbl.border_inside_h;
+            let has_v = tbl.border_left || tbl.border_right || tbl.border_inside_v;
+            if has_h && has_v {
+                "grid"
+            } else if has_h {
+                "horizontal"
+            } else {
+                "none"
+            }
+        } else {
+            "grid"
+        };
+        let bcolor = tbl
+            .border_color
+            .as_deref()
+            .map(|c| format!("#{c}"))
+            .unwrap_or_else(|| "#CBD5E1".to_string());
+
+        let total_grid_w: f32 = tbl.grid_cols_twips.iter().sum();
+        let col_widths_pct: Vec<f32> = if total_grid_w > 10.0 {
+            tbl.grid_cols_twips
+                .iter()
+                .map(|w| ((w / total_grid_w) * 1000.0).round() / 10.0)
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let mut out = format!(
+            r#"<table data-border-style="{bstyle}" data-border-color="{bcolor}" style="--tbl-border:{bcolor};">"#
+        );
+        if !col_widths_pct.is_empty() {
+            out.push_str("<colgroup>");
+            for wp in &col_widths_pct {
+                out.push_str(&format!(r#"<col style="width:{wp:.1}%;" />"#));
+            }
+            out.push_str("</colgroup>");
+        }
+        out.push_str("<tbody>\n");
+
+        let first_row_has_bg = tbl
+            .rows
             .first()
             .map(|r| r.iter().any(|c| c.bg_color.is_some()))
             .unwrap_or(false);
-        for (ri, row) in rows.into_iter().enumerate() {
+        for (ri, row) in tbl.rows.into_iter().enumerate() {
             out.push_str("<tr>");
             let tag = if ri == 0 && first_row_has_bg { "th" } else { "td" };
+            let mut col_cursor = 0usize;
             for cell in row {
-                let mut attrs = String::new();
-                if cell.colspan > 1 {
-                    attrs.push_str(&format!(r#" colspan="{}""#, cell.colspan));
+                if cell.vmerge_continue {
+                    col_cursor += cell.colspan.max(1);
+                    continue;
                 }
+                let cs = cell.colspan.max(1);
+                let rs = cell.rowspan.max(1);
+                let mut attrs = String::new();
+                if cs > 1 {
+                    attrs.push_str(&format!(r#" colspan="{cs}""#));
+                }
+                if rs > 1 {
+                    attrs.push_str(&format!(r#" rowspan="{rs}""#));
+                }
+                let mut styles = Vec::new();
+                if !col_widths_pct.is_empty() {
+                    let wp: f32 = col_widths_pct.iter().skip(col_cursor).take(cs).sum();
+                    if wp > 0.0 {
+                        styles.push(format!("width:{wp:.1}%"));
+                    }
+                } else if let Some(wt) = cell.width_twips {
+                    if total_grid_w > 10.0 {
+                        styles.push(format!("width:{:.1}%", (wt / total_grid_w) * 100.0));
+                    }
+                }
+                col_cursor += cs;
                 if let Some(ref bg) = cell.bg_color {
-                    attrs.push_str(&format!(r#" style="background-color:#{bg};""#));
+                    styles.push(format!("background-color:#{bg}"));
+                }
+                if let Some(ref al) = cell.align {
+                    if al != "left" {
+                        styles.push(format!("text-align:{al}"));
+                    }
+                }
+                if !styles.is_empty() {
+                    attrs.push_str(&format!(r#" style="{};""#, styles.join("; ")));
                 }
                 let inner = cell.paras.join("<br/>");
                 out.push_str(&format!("<{tag}{attrs}>{inner}</{tag}>"));
@@ -953,6 +1208,27 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                 .map(|v| v.eq_ignore_ascii_case("none") || v == "0")
                 .unwrap_or(false);
             run.underline = !off;
+        }
+        b"strike" => {
+            let off = attr_value_by_local(e, b"val")
+                .map(|v| v == "0" || v.eq_ignore_ascii_case("false"))
+                .unwrap_or(false);
+            run.strike = !off;
+        }
+        b"vertAlign" => {
+            if let Some(val) = attr_value_by_local(e, b"val") {
+                match val.trim().to_lowercase().as_str() {
+                    "superscript" => {
+                        run.sup = true;
+                        run.sub = false;
+                    }
+                    "subscript" => {
+                        run.sub = true;
+                        run.sup = false;
+                    }
+                    _ => {}
+                }
+            }
         }
         b"color" => {
             if let Some(val) = attr_value_by_local(e, b"val") {
@@ -997,7 +1273,8 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
 
     let apply_ppr_elem = |ln: &[u8],
                           e: &quick_xml::events::BytesStart<'_>,
-                          p: &mut DocxParagraph| match ln {
+                          p: &mut DocxParagraph,
+                          in_pbdr: bool| match ln {
         b"pStyle" => {
             if let Some(val) = attr_value_by_local(e, b"val") {
                 p.heading_level = map_heading_style(&val);
@@ -1005,6 +1282,13 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
         }
         b"numPr" => {
             p.is_list_item = true;
+        }
+        b"numId" if p.is_list_item => {
+            if let Some(val) = attr_value_by_local(e, b"val") {
+                if let Some(&ord) = num_ordered_map.get(&val) {
+                    p.list_ordered = ord;
+                }
+            }
         }
         b"jc" => {
             if let Some(val) = attr_value_by_local(e, b"val") {
@@ -1024,29 +1308,153 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                 }
             }
         }
-        _ => {}
-    };
-
-    let apply_tcpr_elem = |ln: &[u8],
-                           e: &quick_xml::events::BytesStart<'_>,
-                           cell: &mut ParsedDocxCell| match ln {
-        b"shd" => {
-            if let Some(val) = attr_value_by_local(e, b"fill") {
-                if let Some(hex) = normalize_css_color_hex(&val) {
-                    cell.bg_color = Some(hex);
-                }
-            }
-        }
-        b"gridSpan" => {
-            if let Some(val) = attr_value_by_local(e, b"val") {
-                if let Ok(n) = val.trim().parse::<usize>() {
-                    if n >= 1 {
-                        cell.colspan = n;
+        b"ind" => {
+            if let Some(val) = attr_value_by_local(e, b"left").or_else(|| attr_value_by_local(e, b"start")) {
+                if let Ok(tw) = val.trim().parse::<f32>() {
+                    if tw > 0.0 {
+                        p.margin_left_pt = Some(tw / 20.0);
                     }
                 }
             }
         }
+        b"spacing" => {
+            if let Some(val) = attr_value_by_local(e, b"before") {
+                if let Ok(tw) = val.trim().parse::<f32>() {
+                    if tw > 0.0 {
+                        p.margin_top_pt = Some(tw / 20.0);
+                    }
+                }
+            }
+            if let Some(val) = attr_value_by_local(e, b"after") {
+                if let Ok(tw) = val.trim().parse::<f32>() {
+                    if tw > 0.0 {
+                        p.margin_bottom_pt = Some(tw / 20.0);
+                    }
+                }
+            }
+            if let Some(val) = attr_value_by_local(e, b"line") {
+                if let Ok(l) = val.trim().parse::<f32>() {
+                    if l >= 180.0 && l <= 720.0 {
+                        p.line_height = Some((l / 240.0).clamp(0.8, 3.0));
+                    }
+                }
+            }
+        }
+        b"bottom" if in_pbdr => {
+            let val = attr_value_by_local(e, b"val").unwrap_or_default();
+            if !val.eq_ignore_ascii_case("none") && !val.is_empty() {
+                p.is_divider_rule = true;
+            }
+        }
         _ => {}
+    };
+
+    let apply_border_flag = |ln: &[u8],
+                             e: &quick_xml::events::BytesStart<'_>,
+                             t: &mut DocxTableState| {
+        let val = attr_value_by_local(e, b"val").unwrap_or_default();
+        let active = !val.eq_ignore_ascii_case("none") && !val.is_empty();
+        if active {
+            if t.border_color.is_none() {
+                if let Some(c) = attr_value_by_local(e, b"color").and_then(|v| normalize_css_color_hex(&v)) {
+                    t.border_color = Some(c);
+                }
+            }
+        }
+        match ln {
+            b"top" => { t.border_top = active; t.borders_seen = true; }
+            b"bottom" => { t.border_bottom = active; t.borders_seen = true; }
+            b"insideH" => { t.border_inside_h = active; t.borders_seen = true; }
+            b"left" | b"start" => { t.border_left = active; t.borders_seen = true; }
+            b"right" | b"end" => { t.border_right = active; t.borders_seen = true; }
+            b"insideV" => { t.border_inside_v = active; t.borders_seen = true; }
+            _ => {}
+        }
+    };
+
+    let apply_tcpr_elem = |ln: &[u8],
+                           e: &quick_xml::events::BytesStart<'_>,
+                           cell: &mut ParsedDocxCell,
+                           in_tc_borders: bool| {
+        if in_tc_borders {
+            if matches!(ln, b"top" | b"bottom" | b"left" | b"right" | b"start" | b"end") {
+                let val = attr_value_by_local(e, b"val").unwrap_or_default();
+                if !val.eq_ignore_ascii_case("none") && !val.is_empty() {
+                    cell.has_box_border = true;
+                    if let Some(c) = attr_value_by_local(e, b"color").and_then(|v| normalize_css_color_hex(&v)) {
+                        cell.border_color = Some(c);
+                    }
+                    if let Some(sz) = attr_value_by_local(e, b"sz").and_then(|v| v.parse::<f32>().ok()) {
+                        cell.border_width_pt = Some((sz / 8.0).clamp(0.5, 4.0));
+                    }
+                }
+            }
+            return;
+        }
+        match ln {
+            b"shd" => {
+                if let Some(val) = attr_value_by_local(e, b"fill") {
+                    if let Some(hex) = normalize_css_color_hex(&val) {
+                        cell.bg_color = Some(hex);
+                    }
+                }
+            }
+            b"gridSpan" => {
+                if let Some(val) = attr_value_by_local(e, b"val") {
+                    if let Ok(n) = val.trim().parse::<usize>() {
+                        if n >= 1 {
+                            cell.colspan = n;
+                        }
+                    }
+                }
+            }
+            b"vMerge" => {
+                match attr_value_by_local(e, b"val").as_deref() {
+                    Some(v) if v.eq_ignore_ascii_case("restart") => cell.vmerge_restart = true,
+                    _ => cell.vmerge_continue = true,
+                }
+            }
+            b"tcW" => {
+                let ttype = attr_value_by_local(e, b"type").unwrap_or_default();
+                if ttype.eq_ignore_ascii_case("dxa") || ttype.is_empty() {
+                    if let Some(val) = attr_value_by_local(e, b"w").and_then(|v| v.parse::<f32>().ok()) {
+                        cell.width_twips = Some(val);
+                    }
+                }
+            }
+            _ => {}
+        }
+    };
+
+    let apply_sect_elem = |ln: &[u8],
+                           e: &quick_xml::events::BytesStart<'_>,
+                           page_meta: &mut Option<PageLayoutMeta>| {
+        let meta = page_meta.get_or_insert_with(PageLayoutMeta::default);
+        match ln {
+            b"pgSz" => {
+                if let Some(w) = attr_value_by_local(e, b"w").and_then(|v| v.parse::<f32>().ok()) {
+                    meta.width_pt = (w / 20.0).clamp(200.0, 1800.0);
+                }
+                if let Some(h) = attr_value_by_local(e, b"h").and_then(|v| v.parse::<f32>().ok()) {
+                    meta.height_pt = (h / 20.0).clamp(200.0, 2400.0);
+                }
+            }
+            b"pgMar" => {
+                if let Some(v) = attr_value_by_local(e, b"top").and_then(|v| v.parse::<f32>().ok()) {
+                    meta.margin_top_pt = (v / 20.0).clamp(0.0, 144.0);
+                }
+                if let Some(v) = attr_value_by_local(e, b"right").and_then(|v| v.parse::<f32>().ok()) {
+                    meta.margin_right_pt = (v / 20.0).clamp(0.0, 144.0);
+                }
+                if let Some(v) = attr_value_by_local(e, b"bottom").and_then(|v| v.parse::<f32>().ok()) {
+                    meta.margin_bottom_pt = (v / 20.0).clamp(0.0, 144.0);
+                }
+                if let Some(v) = attr_value_by_local(e, b"left").and_then(|v| v.parse::<f32>().ok()) {
+                    meta.margin_left_pt = (v / 20.0).clamp(0.0, 144.0);
+                }
+            }
+            _ => {}
+        }
     };
 
     loop {
@@ -1061,6 +1469,18 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                         }
                         tbl_stack.push(DocxTableState::default());
                     }
+                    b"tblPr" => {
+                        if let Some(t) = tbl_stack.last_mut() {
+                            t.in_tblpr = true;
+                        }
+                    }
+                    b"tblBorders" => {
+                        if let Some(t) = tbl_stack.last_mut() {
+                            if t.in_tblpr {
+                                t.in_tbl_borders = true;
+                            }
+                        }
+                    }
                     b"tr" => {
                         if let Some(t) = tbl_stack.last_mut() {
                             t.cur_row.clear();
@@ -1071,6 +1491,7 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                             t.in_cell = true;
                             t.cur_cell = ParsedDocxCell {
                                 colspan: 1,
+                                rowspan: 1,
                                 ..Default::default()
                             };
                         }
@@ -1082,11 +1503,21 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                             }
                         }
                     }
+                    b"tcBorders" => {
+                        if let Some(t) = tbl_stack.last_mut() {
+                            if t.in_tcpr {
+                                t.in_tc_borders = true;
+                            }
+                        }
+                    }
                     b"p" => {
                         p_stack.push(DocxParagraph::default());
                     }
                     b"pPr" if !p_stack.is_empty() && in_rpr_depth == 0 => {
                         in_ppr_depth += 1;
+                    }
+                    b"pBdr" if in_ppr_depth > 0 => {
+                        in_pbdr = true;
                     }
                     b"r" if !p_stack.is_empty() => {
                         run_stack.push(DocxRun::default());
@@ -1097,13 +1528,29 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                     b"t" if !run_stack.is_empty() => {
                         in_t_depth += 1;
                     }
+                    b"extent" => {
+                        if let (Some(cx), Some(cy)) = (
+                            attr_value_by_local(&e, b"cx").and_then(|v| v.parse::<f32>().ok()),
+                            attr_value_by_local(&e, b"cy").and_then(|v| v.parse::<f32>().ok()),
+                        ) {
+                            if cx > 0.0 && cy > 0.0 {
+                                pending_extent_pt = Some((cx / 12700.0, cy / 12700.0));
+                            }
+                        }
+                    }
                     b"blip" => {
                         if let Some(rid) = attr_value_by_local(&e, b"embed") {
                             if let Some(url) =
                                 load_docx_media_data_url(&mut zip, &rels, &mut media_cache, &rid)
                             {
+                                let (wpt, hpt) = match pending_extent_pt.take() {
+                                    Some((w, h)) => (Some(w), Some(h)),
+                                    None => (None, None),
+                                };
                                 let img_run = DocxRun {
                                     image_data_url: Some(url),
+                                    image_w_pt: wpt,
+                                    image_h_pt: hpt,
                                     ..Default::default()
                                 };
                                 if let Some(p) = p_stack.last_mut() {
@@ -1127,6 +1574,9 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                             }
                         }
                     }
+                    b"pgSz" | b"pgMar" => {
+                        apply_sect_elem(ln, &e, &mut page_meta);
+                    }
                     _ => {
                         if in_rpr_depth > 0 {
                             if let Some(run) = run_stack.last_mut() {
@@ -1134,11 +1584,14 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                             }
                         } else if in_ppr_depth > 0 {
                             if let Some(p) = p_stack.last_mut() {
-                                apply_ppr_elem(ln, &e, p);
+                                apply_ppr_elem(ln, &e, p, in_pbdr);
                             }
                         } else if let Some(t) = tbl_stack.last_mut() {
-                            if t.in_tcpr {
-                                apply_tcpr_elem(ln, &e, &mut t.cur_cell);
+                            if t.in_tbl_borders {
+                                apply_border_flag(ln, &e, t);
+                            } else if t.in_tcpr {
+                                let in_tcb = t.in_tc_borders;
+                                apply_tcpr_elem(ln, &e, &mut t.cur_cell, in_tcb);
                             }
                         }
                     }
@@ -1148,6 +1601,26 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                 let qn = e.name();
                 let ln = local_name(qn.as_ref());
                 match ln {
+                    b"gridCol" => {
+                        if let Some(t) = tbl_stack.last_mut() {
+                            if let Some(w) = attr_value_by_local(&e, b"w").and_then(|v| v.parse::<f32>().ok()) {
+                                t.grid_cols_twips.push(w);
+                            }
+                        }
+                    }
+                    b"pgSz" | b"pgMar" => {
+                        apply_sect_elem(ln, &e, &mut page_meta);
+                    }
+                    b"extent" => {
+                        if let (Some(cx), Some(cy)) = (
+                            attr_value_by_local(&e, b"cx").and_then(|v| v.parse::<f32>().ok()),
+                            attr_value_by_local(&e, b"cy").and_then(|v| v.parse::<f32>().ok()),
+                        ) {
+                            if cx > 0.0 && cy > 0.0 {
+                                pending_extent_pt = Some((cx / 12700.0, cy / 12700.0));
+                            }
+                        }
+                    }
                     b"br" if !run_stack.is_empty() => {
                         let is_page = attr_value_by_local(&e, b"type")
                             .map(|t| t.eq_ignore_ascii_case("page"))
@@ -1170,8 +1643,14 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                             if let Some(url) =
                                 load_docx_media_data_url(&mut zip, &rels, &mut media_cache, &rid)
                             {
+                                let (wpt, hpt) = match pending_extent_pt.take() {
+                                    Some((w, h)) => (Some(w), Some(h)),
+                                    None => (None, None),
+                                };
                                 let img_run = DocxRun {
                                     image_data_url: Some(url),
+                                    image_w_pt: wpt,
+                                    image_h_pt: hpt,
                                     ..Default::default()
                                 };
                                 if let Some(p) = p_stack.last_mut() {
@@ -1202,11 +1681,14 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                             }
                         } else if in_ppr_depth > 0 {
                             if let Some(p) = p_stack.last_mut() {
-                                apply_ppr_elem(ln, &e, p);
+                                apply_ppr_elem(ln, &e, p, in_pbdr);
                             }
                         } else if let Some(t) = tbl_stack.last_mut() {
-                            if t.in_tcpr {
-                                apply_tcpr_elem(ln, &e, &mut t.cur_cell);
+                            if t.in_tbl_borders {
+                                apply_border_flag(ln, &e, t);
+                            } else if t.in_tcpr {
+                                let in_tcb = t.in_tc_borders;
+                                apply_tcpr_elem(ln, &e, &mut t.cur_cell, in_tcb);
                             }
                         }
                     }
@@ -1231,12 +1713,31 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                     b"rPr" => {
                         in_rpr_depth = in_rpr_depth.saturating_sub(1);
                     }
+                    b"pBdr" => {
+                        in_pbdr = false;
+                    }
                     b"pPr" => {
                         in_ppr_depth = in_ppr_depth.saturating_sub(1);
+                    }
+                    b"tblBorders" => {
+                        if let Some(t) = tbl_stack.last_mut() {
+                            t.in_tbl_borders = false;
+                        }
+                    }
+                    b"tblPr" => {
+                        if let Some(t) = tbl_stack.last_mut() {
+                            t.in_tblpr = false;
+                        }
+                    }
+                    b"tcBorders" => {
+                        if let Some(t) = tbl_stack.last_mut() {
+                            t.in_tc_borders = false;
+                        }
                     }
                     b"tcPr" => {
                         if let Some(t) = tbl_stack.last_mut() {
                             t.in_tcpr = false;
+                            t.in_tc_borders = false;
                         }
                     }
                     b"r" => {
@@ -1248,7 +1749,6 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                     }
                     b"p" => {
                         if let Some(finished_p) = p_stack.pop() {
-                            // If nested inside another <w:p> (e.g. textbox), append content cleanly.
                             if let Some(parent_p) = p_stack.last_mut() {
                                 if !finished_p.is_empty() {
                                     if !parent_p.is_empty() {
@@ -1263,6 +1763,9 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                                 if t.in_cell {
                                     let p_plain = finished_p.plain();
                                     let p_html = finished_p.to_inner_html();
+                                    if t.cur_cell.align.is_none() && finished_p.align.is_some() {
+                                        t.cur_cell.align = finished_p.align.clone();
+                                    }
                                     if !p_html.is_empty() {
                                         t.cur_cell.paras.push(p_html);
                                     }
@@ -1276,17 +1779,24 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                                     flush_list(&mut in_list, &mut html);
                                     html.push_str("<hr data-page-break=\"true\" />\n");
                                 }
+                                if finished_p.is_divider_rule && finished_p.plain().trim().is_empty() {
+                                    flush_list(&mut in_list, &mut html);
+                                    html.push_str("<hr />\n");
+                                    continue;
+                                }
                                 let p_plain = finished_p.plain();
                                 let p_html = finished_p.to_inner_html();
                                 let style_attr = finished_p.block_style_attr();
                                 if finished_p.is_list_item {
-                                    if !in_list {
-                                        html.push_str("<ul>\n");
-                                        in_list = true;
+                                    let is_ord = finished_p.list_ordered;
+                                    if in_list != Some(is_ord) {
+                                        flush_list(&mut in_list, &mut html);
+                                        html.push_str(if is_ord { "<ol>\n" } else { "<ul>\n" });
+                                        in_list = Some(is_ord);
                                     }
                                     html.push_str(&format!("<li{style_attr}>{p_html}</li>\n"));
                                     if !p_plain.trim().is_empty() {
-                                        plain.push_str("- ");
+                                        plain.push_str(if is_ord { "1. " } else { "- " });
                                         plain.push_str(p_plain.trim());
                                         plain.push('\n');
                                     }
@@ -1314,6 +1824,7 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                                 t.cur_row.push(finished_cell);
                                 t.in_cell = false;
                                 t.in_tcpr = false;
+                                t.in_tc_borders = false;
                             }
                         }
                     }
@@ -1329,7 +1840,7 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
                     b"tbl" => {
                         if let Some(t) = tbl_stack.pop() {
                             if !t.rows.is_empty() {
-                                let table_html = render_table_html(t.rows);
+                                let table_html = render_table_html(t);
                                 if let Some(parent_t) = tbl_stack.last_mut() {
                                     if parent_t.in_cell {
                                         parent_t.cur_cell.paras.push(table_html);
@@ -1354,7 +1865,7 @@ fn parse_docx_bytes(path: &str) -> Result<(String, String), String> {
     if html.trim().is_empty() {
         html = "<p></p>".to_string();
     }
-    Ok((html, plain.trim().to_string()))
+    Ok((html, plain.trim().to_string(), page_meta))
 }
 
 fn map_heading_style(style: &str) -> Option<u8> {
@@ -1379,6 +1890,9 @@ struct RunStyle {
     bold: bool,
     italic: bool,
     underline: bool,
+    strike: bool,
+    sup: bool,
+    sub: bool,
     color: Option<String>,
     bg_color: Option<String>,
     font_size_pt: Option<f32>,
@@ -1393,9 +1907,20 @@ struct StyleFrame {
 #[derive(Default, Clone)]
 struct DocxCell {
     runs: Vec<DocxRun>,
+    inner_html: Option<String>,
     bg_color: Option<String>,
     colspan: usize,
+    rowspan: usize,
     align: Option<String>,
+    is_header: bool,
+}
+
+#[derive(Default, Clone)]
+struct DocxTableData {
+    rows: Vec<Vec<DocxCell>>,
+    col_widths_pct: Vec<f32>,
+    border_style: String, // "none" | "horizontal" | "grid"
+    border_color: String, // uppercase RRGGBB
 }
 
 enum DocxBlock {
@@ -1404,9 +1929,20 @@ enum DocxBlock {
         ordered: Option<bool>,
         align: Option<String>,
         bg_color: Option<String>,
+        margin_left_pt: Option<f32>,
+        margin_top_pt: Option<f32>,
+        margin_bottom_pt: Option<f32>,
+        line_height: Option<f32>,
+        is_divider: bool,
         runs: Vec<DocxRun>,
     },
-    Table(Vec<Vec<DocxCell>>),
+    Table(DocxTableData),
+    Callout {
+        bg_color: Option<String>,
+        border_color: Option<String>,
+        border_width_pt: f32,
+        inner_html: String,
+    },
     PageBreak,
 }
 
@@ -1426,6 +1962,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
     let mut cur_ordered: Option<bool> = None;
     let mut cur_align: Option<String> = None;
     let mut cur_bg_color: Option<String> = None;
+    let mut cur_ml: Option<f32> = None;
+    let mut cur_mt: Option<f32> = None;
+    let mut cur_mb: Option<f32> = None;
+    let mut cur_lh: Option<f32> = None;
     let mut list_stack: Vec<bool> = Vec::new();
 
     let mut style_stack: Vec<StyleFrame> = vec![StyleFrame {
@@ -1434,10 +1974,20 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
     }];
 
     let mut in_table = false;
-    let mut table_rows: Vec<Vec<DocxCell>> = Vec::new();
+    let mut cur_table = DocxTableData::default();
     let mut cur_row: Vec<DocxCell> = Vec::new();
     let mut in_cell = false;
     let mut cur_cell = DocxCell::default();
+
+    // Callout capture state (<div data-callout="true" ...>...</div>)
+    let mut in_callout = false;
+    let mut callout_depth = 0usize;
+    let mut callout_bg: Option<String> = None;
+    let mut callout_bc: Option<String> = None;
+    let mut callout_bw: f32 = 1.0;
+    let mut callout_inner = String::new();
+    let mut capture_cell_inner = false;
+    let mut cell_inner_buf = String::new();
 
     let current_style = |stack: &[StyleFrame]| -> RunStyle {
         stack.last().map(|f| f.style.clone()).unwrap_or_default()
@@ -1461,18 +2011,31 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                       style: &mut Option<&'static str>,
                       ordered: &mut Option<bool>,
                       align: &mut Option<String>,
-                      bg_color: &mut Option<String>| {
+                      bg_color: &mut Option<String>,
+                      ml: &mut Option<f32>,
+                      mt: &mut Option<f32>,
+                      mb: &mut Option<f32>,
+                      lh: &mut Option<f32>| {
         if !runs.is_empty() || style.is_some() || ordered.is_some() {
             blocks.push(DocxBlock::Paragraph {
                 style: style.take(),
                 ordered: ordered.take(),
                 align: align.take(),
                 bg_color: bg_color.take(),
+                margin_left_pt: ml.take(),
+                margin_top_pt: mt.take(),
+                margin_bottom_pt: mb.take(),
+                line_height: lh.take(),
+                is_divider: false,
                 runs: std::mem::take(runs),
             });
         } else {
             *align = None;
             *bg_color = None;
+            *ml = None;
+            *mt = None;
+            *mb = None;
+            *lh = None;
         }
     };
 
@@ -1490,11 +2053,16 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
             bold: st.bold,
             italic: st.italic,
             underline: st.underline,
+            strike: st.strike,
+            sup: st.sup,
+            sub: st.sub,
             color: st.color.clone(),
             bg_color: st.bg_color.clone(),
             font_size_pt: st.font_size_pt,
             font_family: st.font_family.clone(),
             image_data_url: None,
+            image_w_pt: None,
+            image_h_pt: None,
         });
     };
 
@@ -1524,6 +2092,55 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
 
     let token_re = Regex::new(r"(?s)<(/?)([a-zA-Z0-9]+)((?:\s+[^>]*)?)(/?)>|([^<]+)").unwrap();
     for cap in token_re.captures_iter(html) {
+        let raw_match = cap.get(0).map(|m| m.as_str()).unwrap_or("");
+        if in_callout {
+            if let Some(tag_m) = cap.get(2) {
+                let tn = tag_m.as_str().to_lowercase();
+                let is_c = cap.get(1).map(|m| m.as_str() == "/").unwrap_or(false);
+                let is_sc = cap.get(4).map(|m| m.as_str() == "/").unwrap_or(false);
+                if tn == "div" && !is_sc {
+                    if is_c {
+                        callout_depth = callout_depth.saturating_sub(1);
+                        if callout_depth == 0 {
+                            blocks.push(DocxBlock::Callout {
+                                bg_color: callout_bg.take(),
+                                border_color: callout_bc.take(),
+                                border_width_pt: callout_bw,
+                                inner_html: std::mem::take(&mut callout_inner),
+                            });
+                            in_callout = false;
+                            continue;
+                        }
+                    } else {
+                        callout_depth += 1;
+                    }
+                }
+            }
+            callout_inner.push_str(raw_match);
+            continue;
+        }
+
+        // Capture full raw inner HTML for multi-block table cells (e.g. 2-column layout sidebars!)
+        if capture_cell_inner {
+            let is_end_cell = cap.get(1).map(|m| m.as_str() == "/").unwrap_or(false)
+                && cap
+                    .get(2)
+                    .map(|m| {
+                        let t = m.as_str().to_lowercase();
+                        t == "td" || t == "th"
+                    })
+                    .unwrap_or(false);
+            if is_end_cell {
+                cur_cell.inner_html = Some(std::mem::take(&mut cell_inner_buf));
+                capture_cell_inner = false;
+                cur_row.push(std::mem::take(&mut cur_cell));
+                in_cell = false;
+                continue;
+            }
+            cell_inner_buf.push_str(raw_match);
+            continue;
+        }
+
         if let Some(txt_m) = cap.get(5) {
             let decoded = unescape_html(txt_m.as_str());
             if decoded.trim().is_empty() && !in_cell && cur_runs.is_empty() {
@@ -1549,20 +2166,72 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                         &mut cur_ordered,
                         &mut cur_align,
                         &mut cur_bg_color,
+                        &mut cur_ml,
+                        &mut cur_mt,
+                        &mut cur_mb,
+                        &mut cur_lh,
                     );
-                    blocks.push(DocxBlock::PageBreak);
+                    if extract_html_attr(attrs, "data-page-break")
+                        .map(|v| v == "true")
+                        .unwrap_or(false)
+                    {
+                        blocks.push(DocxBlock::PageBreak);
+                    } else {
+                        blocks.push(DocxBlock::Paragraph {
+                            style: None,
+                            ordered: None,
+                            align: None,
+                            bg_color: None,
+                            margin_left_pt: None,
+                            margin_top_pt: Some(6.0),
+                            margin_bottom_pt: Some(6.0),
+                            line_height: None,
+                            is_divider: true,
+                            runs: Vec::new(),
+                        });
+                    }
                 }
             }
             (false, "img") => {
                 if let Some(src) = extract_html_attr(attrs, "src") {
                     if src.trim().starts_with("data:image/") {
+                        let wpt = extract_html_attr(attrs, "data-pdf-w-pt")
+                            .and_then(|v| v.parse::<f32>().ok())
+                            .or_else(|| {
+                                parse_inline_style(&extract_html_attr(attrs, "style").unwrap_or_default()).width_pt
+                            });
+                        let hpt = extract_html_attr(attrs, "data-pdf-h-pt")
+                            .and_then(|v| v.parse::<f32>().ok());
                         let target = if in_cell { &mut cur_cell.runs } else { &mut cur_runs };
                         target.push(DocxRun {
                             image_data_url: Some(src),
+                            image_w_pt: wpt,
+                            image_h_pt: hpt,
                             ..Default::default()
                         });
                     }
                 }
+            }
+            (false, "div") if !in_cell && extract_html_attr(attrs, "data-callout").map(|v| v == "true").unwrap_or(false) => {
+                flush_para(
+                    &mut blocks,
+                    &mut cur_runs,
+                    &mut cur_style,
+                    &mut cur_ordered,
+                    &mut cur_align,
+                    &mut cur_bg_color,
+                    &mut cur_ml,
+                    &mut cur_mt,
+                    &mut cur_mb,
+                    &mut cur_lh,
+                );
+                let inline = parse_inline_style(&extract_html_attr(attrs, "style").unwrap_or_default());
+                in_callout = true;
+                callout_depth = 1;
+                callout_bg = inline.bg_color;
+                callout_bc = inline.border_color;
+                callout_bw = inline.border_width_pt.unwrap_or(1.0);
+                callout_inner.clear();
             }
             (false, "h1" | "h2" | "h3" | "h4" | "h5" | "h6") => {
                 let inline = parse_inline_style(&extract_html_attr(attrs, "style").unwrap_or_default());
@@ -1588,6 +2257,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                         &mut cur_ordered,
                         &mut cur_align,
                         &mut cur_bg_color,
+                        &mut cur_ml,
+                        &mut cur_mt,
+                        &mut cur_mb,
+                        &mut cur_lh,
                     );
                     cur_style = Some(match tag.as_str() {
                         "h1" => "Heading1",
@@ -1596,6 +2269,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                     });
                     cur_align = inline.text_align.clone();
                     cur_bg_color = inline.bg_color.clone();
+                    cur_ml = inline.margin_left_pt;
+                    cur_mt = inline.margin_top_pt;
+                    cur_mb = inline.margin_bottom_pt;
+                    cur_lh = inline.line_height;
                     let st = apply_inline_to_run_style(current_style(&style_stack), &inline, false);
                     push_style_frame(&mut style_stack, &tag, st);
                 }
@@ -1610,6 +2287,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                         &mut cur_ordered,
                         &mut cur_align,
                         &mut cur_bg_color,
+                        &mut cur_ml,
+                        &mut cur_mt,
+                        &mut cur_mb,
+                        &mut cur_lh,
                     );
                 }
             }
@@ -1636,9 +2317,17 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                         &mut cur_ordered,
                         &mut cur_align,
                         &mut cur_bg_color,
+                        &mut cur_ml,
+                        &mut cur_mt,
+                        &mut cur_mb,
+                        &mut cur_lh,
                     );
                     cur_align = inline.text_align.clone();
                     cur_bg_color = inline.bg_color.clone();
+                    cur_ml = inline.margin_left_pt;
+                    cur_mt = inline.margin_top_pt;
+                    cur_mb = inline.margin_bottom_pt;
+                    cur_lh = inline.line_height;
                     let st = apply_inline_to_run_style(current_style(&style_stack), &inline, false);
                     push_style_frame(&mut style_stack, &tag, st);
                 }
@@ -1653,6 +2342,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                         &mut cur_ordered,
                         &mut cur_align,
                         &mut cur_bg_color,
+                        &mut cur_ml,
+                        &mut cur_mt,
+                        &mut cur_mb,
+                        &mut cur_lh,
                     );
                 }
             }
@@ -1664,6 +2357,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                     &mut cur_ordered,
                     &mut cur_align,
                     &mut cur_bg_color,
+                    &mut cur_ml,
+                    &mut cur_mt,
+                    &mut cur_mb,
+                    &mut cur_lh,
                 );
                 list_stack.push(false);
             }
@@ -1675,6 +2372,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                     &mut cur_ordered,
                     &mut cur_align,
                     &mut cur_bg_color,
+                    &mut cur_ml,
+                    &mut cur_mt,
+                    &mut cur_mb,
+                    &mut cur_lh,
                 );
                 list_stack.push(true);
             }
@@ -1686,6 +2387,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                     &mut cur_ordered,
                     &mut cur_align,
                     &mut cur_bg_color,
+                    &mut cur_ml,
+                    &mut cur_mt,
+                    &mut cur_mb,
+                    &mut cur_lh,
                 );
                 list_stack.pop();
             }
@@ -1697,6 +2402,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                     &mut cur_ordered,
                     &mut cur_align,
                     &mut cur_bg_color,
+                    &mut cur_ml,
+                    &mut cur_mt,
+                    &mut cur_mb,
+                    &mut cur_lh,
                 );
                 cur_ordered = Some(*list_stack.last().unwrap_or(&false));
                 let inline = parse_inline_style(&extract_html_attr(attrs, "style").unwrap_or_default());
@@ -1714,6 +2423,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                     &mut cur_ordered,
                     &mut cur_align,
                     &mut cur_bg_color,
+                    &mut cur_ml,
+                    &mut cur_mt,
+                    &mut cur_mb,
+                    &mut cur_lh,
                 );
             }
             (false, "table") => {
@@ -1724,13 +2437,34 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                     &mut cur_ordered,
                     &mut cur_align,
                     &mut cur_bg_color,
+                    &mut cur_ml,
+                    &mut cur_mt,
+                    &mut cur_mb,
+                    &mut cur_lh,
                 );
                 in_table = true;
-                table_rows.clear();
+                let border_style = extract_html_attr(attrs, "data-border-style")
+                    .map(|v| v.to_lowercase())
+                    .unwrap_or_else(|| "grid".to_string());
+                let border_color = extract_html_attr(attrs, "data-border-color")
+                    .and_then(|v| normalize_css_color_hex(&v))
+                    .unwrap_or_else(|| "CBD5E1".to_string());
+                cur_table = DocxTableData {
+                    rows: Vec::new(),
+                    col_widths_pct: Vec::new(),
+                    border_style,
+                    border_color,
+                };
+            }
+            (false, "col") if in_table => {
+                let inline = parse_inline_style(&extract_html_attr(attrs, "style").unwrap_or_default());
+                if let Some(wp) = inline.width_pct {
+                    cur_table.col_widths_pct.push(wp);
+                }
             }
             (true, "table") if in_table => {
-                if !table_rows.is_empty() {
-                    blocks.push(DocxBlock::Table(std::mem::take(&mut table_rows)));
+                if !cur_table.rows.is_empty() {
+                    blocks.push(DocxBlock::Table(std::mem::take(&mut cur_table)));
                 }
                 in_table = false;
             }
@@ -1739,7 +2473,7 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
             }
             (true, "tr") if in_table => {
                 if !cur_row.is_empty() {
-                    table_rows.push(std::mem::take(&mut cur_row));
+                    cur_table.rows.push(std::mem::take(&mut cur_row));
                 }
             }
             (false, "td" | "th") if in_table => {
@@ -1749,12 +2483,25 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                     .and_then(|v| v.trim().parse::<usize>().ok())
                     .filter(|&n| n >= 1)
                     .unwrap_or(1);
+                let rowspan = extract_html_attr(attrs, "rowspan")
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .filter(|&n| n >= 1)
+                    .unwrap_or(1);
                 cur_cell = DocxCell {
                     runs: Vec::new(),
+                    inner_html: None,
                     bg_color: inline.bg_color.clone(),
                     colspan,
+                    rowspan,
                     align: inline.text_align.clone(),
+                    is_header: tag == "th",
                 };
+                if cur_table.border_style == "none" {
+                    // Preserve each heading/paragraph/list as a real separate <w:p> inside borderless layout columns
+                    capture_cell_inner = true;
+                    cell_inner_buf.clear();
+                    continue;
+                }
                 let mut st = apply_inline_to_run_style(current_style(&style_stack), &inline, false);
                 if tag == "th" {
                     st.bold = true;
@@ -1811,6 +2558,24 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
                 push_style_frame(&mut style_stack, &tag, st);
             }
             (true, "u") => pop_style_frame(&mut style_stack, &tag),
+            (false, "s" | "del" | "strike") if !is_self_closing => {
+                let mut st = current_style(&style_stack);
+                st.strike = true;
+                push_style_frame(&mut style_stack, &tag, st);
+            }
+            (true, "s" | "del" | "strike") => pop_style_frame(&mut style_stack, &tag),
+            (false, "sup") if !is_self_closing => {
+                let mut st = current_style(&style_stack);
+                st.sup = true;
+                push_style_frame(&mut style_stack, &tag, st);
+            }
+            (true, "sup") => pop_style_frame(&mut style_stack, &tag),
+            (false, "sub") if !is_self_closing => {
+                let mut st = current_style(&style_stack);
+                st.sub = true;
+                push_style_frame(&mut style_stack, &tag, st);
+            }
+            (true, "sub") => pop_style_frame(&mut style_stack, &tag),
             (false, "br") => {
                 let st = current_style(&style_stack);
                 push_text("\n", in_cell, &mut cur_cell.runs, &mut cur_runs, &st);
@@ -1826,6 +2591,10 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
         &mut cur_ordered,
         &mut cur_align,
         &mut cur_bg_color,
+        &mut cur_ml,
+        &mut cur_mt,
+        &mut cur_mb,
+        &mut cur_lh,
     );
     if blocks.is_empty() {
         blocks.push(DocxBlock::Paragraph {
@@ -1833,6 +2602,11 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
             ordered: None,
             align: None,
             bg_color: None,
+            margin_left_pt: None,
+            margin_top_pt: None,
+            margin_bottom_pt: None,
+            line_height: None,
+            is_divider: false,
             runs: Vec::new(),
         });
     }
@@ -1841,21 +2615,35 @@ fn parse_html_to_docx_blocks(html: &str) -> Vec<DocxBlock> {
 
 fn register_embedded_image(
     data_url: &str,
+    pdf_w_pt: Option<f32>,
+    pdf_h_pt: Option<f32>,
+    max_content_w_pt: f32,
     images: &mut Vec<EmbeddedImage>,
     next_rid: &mut usize,
 ) -> Option<(String, usize, &'static str, u64, u64)> {
     let (ext, mime, bytes) = parse_data_image_url(data_url)?;
-    let (w_px, h_px) = match image::load_from_memory(&bytes) {
-        Ok(img) => (img.width().max(1) as f64, img.height().max(1) as f64),
-        Err(_) => (320.0, 200.0),
-    };
+    const EMU_PER_PT: f64 = 12700.0;
     const EMU_PER_PX_96DPI: f64 = 9525.0;
-    const MAX_WIDTH_EMU: f64 = 5_486_400.0; // ~6.0 in
-    let mut cx = w_px * EMU_PER_PX_96DPI;
-    let mut cy = h_px * EMU_PER_PX_96DPI;
-    if cx > MAX_WIDTH_EMU {
-        let scale = MAX_WIDTH_EMU / cx;
-        cx = MAX_WIDTH_EMU;
+    let max_width_emu = (max_content_w_pt.max(72.0) as f64) * EMU_PER_PT;
+
+    let (mut cx, mut cy) = if let Some(wpt) = pdf_w_pt.filter(|v| *v > 1.0) {
+        let hpt = pdf_h_pt.filter(|v| *v > 1.0).unwrap_or_else(|| {
+            match image::load_from_memory(&bytes) {
+                Ok(img) if img.width() > 0 => wpt * (img.height() as f32 / img.width() as f32),
+                _ => wpt * 0.625,
+            }
+        });
+        ((wpt as f64) * EMU_PER_PT, (hpt as f64) * EMU_PER_PT)
+    } else {
+        let (w_px, h_px) = match image::load_from_memory(&bytes) {
+            Ok(img) => (img.width().max(1) as f64, img.height().max(1) as f64),
+            Err(_) => (320.0, 200.0),
+        };
+        (w_px * EMU_PER_PX_96DPI, h_px * EMU_PER_PX_96DPI)
+    };
+    if cx > max_width_emu {
+        let scale = max_width_emu / cx;
+        cx = max_width_emu;
         cy *= scale;
     }
     let cx_emu = cx.round().max(1.0) as u64;
@@ -1879,13 +2667,21 @@ fn register_embedded_image(
 
 fn render_docx_runs(
     runs: &[DocxRun],
+    max_content_w_pt: f32,
     images: &mut Vec<EmbeddedImage>,
     next_rid: &mut usize,
 ) -> String {
     let mut xml = String::new();
     for r in runs {
         if let Some(ref url) = r.image_data_url {
-            if let Some((rid, doc_pr_id, ext, cx, cy)) = register_embedded_image(url, images, next_rid) {
+            if let Some((rid, doc_pr_id, ext, cx, cy)) = register_embedded_image(
+                url,
+                r.image_w_pt,
+                r.image_h_pt,
+                max_content_w_pt,
+                images,
+                next_rid,
+            ) {
                 xml.push_str(&format!(
                     r#"<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="{doc_pr_id}" name="Picture {doc_pr_id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="{doc_pr_id}" name="image{doc_pr_id}.{ext}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
                 ));
@@ -1909,6 +2705,14 @@ fn render_docx_runs(
         }
         if r.underline {
             rpr.push_str(r#"<w:u w:val="single"/>"#);
+        }
+        if r.strike {
+            rpr.push_str("<w:strike/>");
+        }
+        if r.sup {
+            rpr.push_str(r#"<w:vertAlign w:val="superscript"/>"#);
+        } else if r.sub {
+            rpr.push_str(r#"<w:vertAlign w:val="subscript"/>"#);
         }
         if let Some(ref c) = r.color {
             rpr.push_str(&format!(r#"<w:color w:val="{c}"/>"#));
@@ -1958,11 +2762,14 @@ fn jc_xml_val(align: &str) -> Option<&'static str> {
     }
 }
 
-fn build_docx_bytes(html: &str) -> Result<Vec<u8>, String> {
-    let blocks = parse_html_to_docx_blocks(html);
+fn render_docx_blocks(
+    blocks: Vec<DocxBlock>,
+    content_w_pt: f32,
+    images: &mut Vec<EmbeddedImage>,
+    next_rid: &mut usize,
+) -> String {
     let mut body_xml = String::new();
-    let mut images: Vec<EmbeddedImage> = Vec::new();
-    let mut next_rid: usize = 3; // rId1 = styles, rId2 = numbering
+    let content_w_twips = (content_w_pt * 20.0).round().max(1440.0) as u32;
 
     for block in blocks {
         match block {
@@ -1974,6 +2781,11 @@ fn build_docx_bytes(html: &str) -> Result<Vec<u8>, String> {
                 ordered,
                 align,
                 bg_color,
+                margin_left_pt,
+                margin_top_pt,
+                margin_bottom_pt,
+                line_height,
+                is_divider,
                 runs,
             } => {
                 body_xml.push_str("<w:p>");
@@ -1992,59 +2804,249 @@ fn build_docx_bytes(html: &str) -> Result<Vec<u8>, String> {
                         ppr.push_str(&format!(r#"<w:jc w:val="{jc}"/>"#));
                     }
                 }
+                if let Some(ml) = margin_left_pt {
+                    if ml >= 1.0 {
+                        ppr.push_str(&format!(r#"<w:ind w:left="{}"/>"#, (ml * 20.0).round() as u32));
+                    }
+                }
+                let mut spacing_attrs = String::new();
+                if let Some(mt) = margin_top_pt {
+                    spacing_attrs.push_str(&format!(r#" w:before="{}""#, (mt * 20.0).round() as u32));
+                }
+                if let Some(mb) = margin_bottom_pt {
+                    spacing_attrs.push_str(&format!(r#" w:after="{}""#, (mb * 20.0).round() as u32));
+                } else {
+                    spacing_attrs.push_str(r#" w:after="80""#);
+                }
+                if let Some(lh) = line_height {
+                    spacing_attrs.push_str(&format!(
+                        r#" w:line="{}" w:lineRule="auto""#,
+                        (lh * 240.0).round() as u32
+                    ));
+                }
+                ppr.push_str(&format!("<w:spacing{spacing_attrs}/>"));
+                if is_divider {
+                    ppr.push_str(
+                        r#"<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="CBD5E1"/></w:pBdr>"#,
+                    );
+                }
                 if let Some(ref bg) = bg_color {
                     ppr.push_str(&format!(
                         r#"<w:shd w:val="clear" w:color="auto" w:fill="{bg}"/>"#
                     ));
                 }
-                if !ppr.is_empty() {
-                    body_xml.push_str(&format!("<w:pPr>{ppr}</w:pPr>"));
-                }
-                body_xml.push_str(&render_docx_runs(&runs, &mut images, &mut next_rid));
+                body_xml.push_str(&format!("<w:pPr>{ppr}</w:pPr>"));
+                body_xml.push_str(&render_docx_runs(&runs, content_w_pt, images, next_rid));
                 body_xml.push_str("</w:p>");
             }
-            DocxBlock::Table(rows) => {
-                body_xml.push_str(
-                    r#"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="CBD5E1"/><w:left w:val="single" w:sz="4" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:color="CBD5E1"/><w:right w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideV w:val="single" w:sz="4" w:color="CBD5E1"/></w:tblBorders><w:tblCellMar><w:top w:w="80" w:type="dxa"/><w:left w:w="120" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tblCellMar></w:tblPr>"#,
+            DocxBlock::Callout {
+                bg_color,
+                border_color,
+                border_width_pt,
+                inner_html,
+            } => {
+                let shd = bg_color
+                    .as_deref()
+                    .map(|c| format!(r#"<w:shd w:val="clear" w:color="auto" w:fill="{c}"/>"#))
+                    .unwrap_or_default();
+                let borders = if let Some(ref bc) = border_color {
+                    let sz = (border_width_pt * 8.0).round().clamp(6.0, 24.0) as u32;
+                    format!(
+                        r#"<w:tcBorders><w:top w:val="single" w:sz="{sz}" w:color="{bc}"/><w:left w:val="single" w:sz="{sz}" w:color="{bc}"/><w:bottom w:val="single" w:sz="{sz}" w:color="{bc}"/><w:right w:val="single" w:sz="{sz}" w:color="{bc}"/></w:tcBorders>"#
+                    )
+                } else {
+                    r#"<w:tcBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/></w:tcBorders>"#
+                        .to_string()
+                };
+                let inner_blocks = parse_html_to_docx_blocks(&inner_html);
+                let inner_xml = render_docx_blocks(
+                    inner_blocks,
+                    (content_w_pt - 24.0).max(72.0),
+                    images,
+                    next_rid,
                 );
-                for row in rows {
+                let tbl_bdr = if let Some(ref bc) = border_color {
+                    let sz = (border_width_pt * 8.0).round().clamp(6.0, 24.0) as u32;
+                    format!(
+                        r#"<w:tblBorders><w:top w:val="single" w:sz="{sz}" w:color="{bc}"/><w:left w:val="single" w:sz="{sz}" w:color="{bc}"/><w:bottom w:val="single" w:sz="{sz}" w:color="{bc}"/><w:right w:val="single" w:sz="{sz}" w:color="{bc}"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders>"#
+                    )
+                } else {
+                    r#"<w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders>"#.to_string()
+                };
+                body_xml.push_str(&format!(
+                    r#"<w:tbl><w:tblPr><w:tblW w:w="{content_w_twips}" w:type="dxa"/>{tbl_bdr}<w:tblCellMar><w:top w:w="70" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{content_w_twips}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="{content_w_twips}" w:type="dxa"/>{borders}{shd}</w:tcPr>{inner_xml}</w:tc></w:tr></w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="60" w:lineRule="exact"/></w:pPr></w:p>"#
+                ));
+            }
+            DocxBlock::Table(tbl) => {
+                // Determine total column count from col_widths_pct or widest row
+                let ncols = tbl
+                    .col_widths_pct
+                    .len()
+                    .max(
+                        tbl.rows
+                            .iter()
+                            .map(|r| r.iter().map(|c| c.colspan.max(1)).sum::<usize>())
+                            .max()
+                            .unwrap_or(1),
+                    )
+                    .max(1);
+                let grid_twips: Vec<u32> = if tbl.col_widths_pct.len() == ncols {
+                    let sum: f32 = tbl.col_widths_pct.iter().sum::<f32>().max(1.0);
+                    tbl.col_widths_pct
+                        .iter()
+                        .map(|wp| (((*wp / sum) * content_w_twips as f32).round().max(240.0)) as u32)
+                        .collect()
+                } else {
+                    vec![(content_w_twips / ncols as u32).max(240); ncols]
+                };
+
+                let tbl_grid_xml: String = grid_twips
+                    .iter()
+                    .map(|w| format!(r#"<w:gridCol w:w="{w}"/>"#))
+                    .collect();
+
+                let bc = &tbl.border_color;
+                let borders_xml = match tbl.border_style.as_str() {
+                    "none" => {
+                        r#"<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>"#.to_string()
+                    }
+                    "horizontal" => {
+                        format!(
+                            r#"<w:top w:val="single" w:sz="6" w:color="{bc}"/><w:left w:val="none"/><w:bottom w:val="single" w:sz="6" w:color="{bc}"/><w:right w:val="none"/><w:insideH w:val="single" w:sz="6" w:color="{bc}"/><w:insideV w:val="none"/>"#
+                        )
+                    }
+                    _ => {
+                        format!(
+                            r#"<w:top w:val="single" w:sz="6" w:color="{bc}"/><w:left w:val="single" w:sz="6" w:color="{bc}"/><w:bottom w:val="single" w:sz="6" w:color="{bc}"/><w:right w:val="single" w:sz="6" w:color="{bc}"/><w:insideH w:val="single" w:sz="6" w:color="{bc}"/><w:insideV w:val="single" w:sz="6" w:color="{bc}"/>"#
+                        )
+                    }
+                };
+
+                body_xml.push_str(&format!(
+                    r#"<w:tbl><w:tblPr><w:tblW w:w="{content_w_twips}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>{borders_xml}</w:tblBorders><w:tblCellMar><w:top w:w="70" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>{tbl_grid_xml}</w:tblGrid>"#
+                ));
+
+                // Track active rowspans so continuation <w:vMerge/> cells are emitted cleanly
+                let mut active_vmerge: Vec<usize> = vec![0; ncols];
+
+                for (ri, row) in tbl.rows.into_iter().enumerate() {
+                    let is_header_row = ri == 0 && row.iter().any(|c| c.is_header);
                     body_xml.push_str("<w:tr>");
-                    for cell in row {
-                        body_xml.push_str("<w:tc>");
-                        let mut tcpr = String::new();
-                        if cell.colspan > 1 {
-                            tcpr.push_str(&format!(r#"<w:gridSpan w:val="{}"/>"#, cell.colspan));
+                    if is_header_row {
+                        body_xml.push_str("<w:trPr><w:tblHeader/></w:trPr>");
+                    }
+                    let mut c_idx = 0usize;
+                    let mut cell_iter = row.into_iter();
+                    while c_idx < ncols {
+                        if active_vmerge[c_idx] > 0 {
+                            let cw = grid_twips.get(c_idx).copied().unwrap_or(1000);
+                            body_xml.push_str(&format!(
+                                r#"<w:tc><w:tcPr><w:tcW w:w="{cw}" w:type="dxa"/><w:vMerge/></w:tcPr><w:p/></w:tc>"#
+                            ));
+                            active_vmerge[c_idx] -= 1;
+                            c_idx += 1;
+                            continue;
+                        }
+                        let Some(cell) = cell_iter.next() else {
+                            let cw = grid_twips.get(c_idx).copied().unwrap_or(1000);
+                            body_xml.push_str(&format!(
+                                r#"<w:tc><w:tcPr><w:tcW w:w="{cw}" w:type="dxa"/></w:tcPr><w:p/></w:tc>"#
+                            ));
+                            c_idx += 1;
+                            continue;
+                        };
+                        let cs = cell.colspan.max(1).min(ncols - c_idx);
+                        let rs = cell.rowspan.max(1);
+                        let cw: u32 = grid_twips.iter().skip(c_idx).take(cs).sum();
+                        let mut tcpr = format!(r#"<w:tcW w:w="{cw}" w:type="dxa"/>"#);
+                        if cs > 1 {
+                            tcpr.push_str(&format!(r#"<w:gridSpan w:val="{cs}"/>"#));
+                        }
+                        if rs > 1 {
+                            tcpr.push_str(r#"<w:vMerge w:val="restart"/>"#);
+                            for k in c_idx..(c_idx + cs) {
+                                active_vmerge[k] = rs - 1;
+                            }
+                        }
+                        if tbl.border_style == "grid" {
+                            tcpr.push_str(&format!(
+                                r#"<w:tcBorders><w:top w:val="single" w:sz="6" w:color="{bc}"/><w:left w:val="single" w:sz="6" w:color="{bc}"/><w:bottom w:val="single" w:sz="6" w:color="{bc}"/><w:right w:val="single" w:sz="6" w:color="{bc}"/></w:tcBorders>"#
+                            ));
+                        } else if tbl.border_style == "horizontal" {
+                            tcpr.push_str(&format!(
+                                r#"<w:tcBorders><w:top w:val="single" w:sz="6" w:color="{bc}"/><w:left w:val="none"/><w:bottom w:val="single" w:sz="6" w:color="{bc}"/><w:right w:val="none"/></w:tcBorders>"#
+                            ));
                         }
                         if let Some(ref bg) = cell.bg_color {
                             tcpr.push_str(&format!(
                                 r#"<w:shd w:val="clear" w:color="auto" w:fill="{bg}"/>"#
                             ));
                         }
-                        if !tcpr.is_empty() {
-                            body_xml.push_str(&format!("<w:tcPr>{tcpr}</w:tcPr>"));
-                        }
-                        body_xml.push_str("<w:p>");
-                        if let Some(ref al) = cell.align {
-                            if let Some(jc) = jc_xml_val(al) {
-                                body_xml.push_str(&format!(r#"<w:pPr><w:jc w:val="{jc}"/></w:pPr>"#));
+                        let cell_w_pt = (cw as f32 / 20.0).max(24.0);
+                        if let Some(ref inner_html) = cell.inner_html {
+                            let inner_blocks = parse_html_to_docx_blocks(inner_html);
+                            let inner_xml = render_docx_blocks(
+                                inner_blocks,
+                                (cell_w_pt - 16.0).max(24.0),
+                                images,
+                                next_rid,
+                            );
+                            body_xml.push_str(&format!("<w:tc><w:tcPr>{tcpr}</w:tcPr>{inner_xml}</w:tc>"));
+                        } else {
+                            body_xml.push_str(&format!("<w:tc><w:tcPr>{tcpr}</w:tcPr><w:p>"));
+                            let mut ppr = String::from(r#"<w:spacing w:before="0" w:after="40"/>"#);
+                            if let Some(ref al) = cell.align {
+                                if let Some(jc) = jc_xml_val(al) {
+                                    ppr.push_str(&format!(r#"<w:jc w:val="{jc}"/>"#));
+                                }
                             }
+                            body_xml.push_str(&format!("<w:pPr>{ppr}</w:pPr>"));
+                            body_xml.push_str(&render_docx_runs(
+                                &cell.runs,
+                                cell_w_pt,
+                                images,
+                                next_rid,
+                            ));
+                            body_xml.push_str("</w:p></w:tc>");
                         }
-                        body_xml.push_str(&render_docx_runs(&cell.runs, &mut images, &mut next_rid));
-                        body_xml.push_str("</w:p></w:tc>");
+                        c_idx += cs;
                     }
                     body_xml.push_str("</w:tr>");
                 }
-                body_xml.push_str("</w:tbl>");
+                body_xml.push_str("</w:tbl><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"80\"/></w:pPr></w:p>");
             }
         }
     }
+    body_xml
+}
+
+fn build_docx_bytes(html: &str, page_meta: Option<&PageLayoutMeta>) -> Result<Vec<u8>, String> {
+    let default_meta = PageLayoutMeta::default();
+    let meta = page_meta.unwrap_or(&default_meta);
+    let pg_w_twips = (meta.width_pt * 20.0).round().max(4000.0) as u32;
+    let pg_h_twips = (meta.height_pt * 20.0).round().max(4000.0) as u32;
+    let m_top = (meta.margin_top_pt * 20.0).round().clamp(360.0, 2880.0) as u32;
+    let m_right = (meta.margin_right_pt * 20.0).round().clamp(360.0, 2880.0) as u32;
+    let m_bottom = (meta.margin_bottom_pt * 20.0).round().clamp(360.0, 2880.0) as u32;
+    let m_left = (meta.margin_left_pt * 20.0).round().clamp(360.0, 2880.0) as u32;
+    let orient_attr = if meta.width_pt > meta.height_pt {
+        r#" w:orient="landscape""#
+    } else {
+        ""
+    };
+    let content_w_pt = (meta.width_pt - meta.margin_left_pt - meta.margin_right_pt).max(180.0);
+
+    let blocks = parse_html_to_docx_blocks(html);
+    let mut images: Vec<EmbeddedImage> = Vec::new();
+    let mut next_rid: usize = 3; // rId1 = styles, rId2 = numbering
+    let body_xml = render_docx_blocks(blocks, content_w_pt, &mut images, &mut next_rid);
 
     let document_xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:body>
     {body_xml}
-    <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
+    <w:sectPr><w:pgSz w:w="{pg_w_twips}" w:h="{pg_h_twips}"{orient_attr}/><w:pgMar w:top="{m_top}" w:right="{m_right}" w:bottom="{m_bottom}" w:left="{m_left}"/></w:sectPr>
   </w:body>
 </w:document>"#
     );
@@ -2582,6 +3584,7 @@ pub fn load_editable_document(path: &str) -> Result<EditableDocument, String> {
                 format: "txt".to_string(),
                 html: plain_text_to_html(&text),
                 plain_text: text,
+                page_meta: None,
             })
         }
         "md" | "markdown" => {
@@ -2591,6 +3594,7 @@ pub fn load_editable_document(path: &str) -> Result<EditableDocument, String> {
                 format: "md".to_string(),
                 html: markdown_to_html(&text),
                 plain_text: text,
+                page_meta: None,
             })
         }
         "html" | "htm" => {
@@ -2608,14 +3612,16 @@ pub fn load_editable_document(path: &str) -> Result<EditableDocument, String> {
                 format: ext,
                 html,
                 plain_text,
+                page_meta: None,
             })
         }
         "docx" => {
-            let (html, plain_text) = parse_docx_bytes(path)?;
+            let (html, plain_text, page_meta) = parse_docx_bytes(path)?;
             Ok(EditableDocument::RichText {
                 format: "docx".to_string(),
                 html,
                 plain_text,
+                page_meta,
             })
         }
         "doc" | "odt" | "rtf" => {
@@ -2636,11 +3642,12 @@ pub fn load_editable_document(path: &str) -> Result<EditableDocument, String> {
             let tmp_docx = tmp_dir.join(format!("{stem}.docx"));
             let res = parse_docx_bytes(&tmp_docx.to_string_lossy());
             let _ = fs::remove_dir_all(&tmp_dir);
-            let (html, plain_text) = res?;
+            let (html, plain_text, page_meta) = res?;
             Ok(EditableDocument::RichText {
                 format: ext,
                 html,
                 plain_text,
+                page_meta,
             })
         }
         "xlsx" | "xls" | "ods" => load_spreadsheet_calamine(path, &ext),
@@ -2704,7 +3711,10 @@ pub fn save_editable_document(path: &str, doc: &EditableDocument) -> Result<Stri
     let ext = file_ext_lower(path);
     match doc {
         EditableDocument::RichText {
-            html, plain_text, ..
+            html,
+            plain_text,
+            page_meta,
+            ..
         } => match ext.as_str() {
             "txt" => {
                 let text = if !plain_text.is_empty() {
@@ -2725,7 +3735,7 @@ pub fn save_editable_document(path: &str, doc: &EditableDocument) -> Result<Stri
                 write_bytes_atomic(path, doc_html.as_bytes())
             }
             "docx" => {
-                let bytes = build_docx_bytes(html)?;
+                let bytes = build_docx_bytes(html, page_meta.as_ref())?;
                 write_bytes_atomic(path, &bytes)
             }
             other => Err(format!("Cannot save RichText document as '.{other}'")),
@@ -2846,8 +3856,8 @@ pub fn pdf_to_pdfa(input_path: &str, output_path: &str) -> Result<String, String
 
     // Fallback for slimmed LibreOffice without pdfimport: reconstruct visual DOCX, then export PDF/A-2b via Writer
     if ext == "pdf" {
-        let visual_html = extract_pdf_visual_html(input_path)?;
-        let docx_bytes = build_docx_bytes(&visual_html)?;
+        let vis = extract_pdf_visual_document(input_path)?;
+        let docx_bytes = build_docx_bytes(&vis.html, Some(&vis.page_meta))?;
         let tmp_docx = std::env::temp_dir().join(format!("ralvah_pdfa_stage_{}.docx", Uuid::new_v4()));
         fs::write(&tmp_docx, &docx_bytes)
             .map_err(|e| format!("Failed to stage temp DOCX for PDF/A: {e}"))?;
@@ -2884,748 +3894,380 @@ fn extract_pdf_page_texts(pdf_path: &str) -> Result<Vec<String>, String> {
 }
 
 // ---------------------------------------------------------------------------
-// Native Rust PDFium Visual Reconstructor (PDF -> styled HTML with tables/imgs)
+// Styled XLSX & Visual PPTX Writers (powered by pdf_layout IR)
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug)]
-struct PdfBox {
-    left: f32,
-    bottom: f32,
-    right: f32,
-    top: f32,
-}
-
-impl PdfBox {
-    fn width(&self) -> f32 {
-        (self.right - self.left).max(0.0)
-    }
-    fn height(&self) -> f32 {
-        (self.top - self.bottom).max(0.0)
-    }
-    fn area(&self) -> f32 {
-        self.width() * self.height()
-    }
-    fn cx(&self) -> f32 {
-        (self.left + self.right) * 0.5
-    }
-    fn cy(&self) -> f32 {
-        (self.bottom + self.top) * 0.5
-    }
-    fn contains_point(&self, x: f32, y: f32, tol: f32) -> bool {
-        x >= self.left - tol && x <= self.right + tol && y >= self.bottom - tol && y <= self.top + tol
-    }
-}
-
-#[derive(Clone, Debug)]
-struct PdfRectFill {
-    bbox: PdfBox,
-    color_hex: String, // e.g. "#0F3373"
-}
-
-#[derive(Clone, Debug)]
-struct PdfTextSpan {
-    text: String,
-    bbox: PdfBox,
-    font_size: f32,
-    font_family: String,
-    color_hex: String, // e.g. "#0040D9"
-    bg_color_hex: Option<String>,
-    bg_rect_idx: Option<usize>,
-    bold: bool,
-    italic: bool,
-}
-
-#[derive(Clone, Debug)]
-struct PdfImageBlock {
-    bbox: PdfBox,
-    data_url: String, // "data:image/png;base64,..."
-}
-
-#[derive(Clone, Debug)]
-struct CellGroup {
-    spans: Vec<PdfTextSpan>,
-    left: f32,
-    right: f32,
-    bg_color_hex: Option<String>,
-}
-
-struct VisualRow {
-    spans: Vec<PdfTextSpan>,
-    cy: f32,
-    top: f32,
-    max_font_size: f32,
-}
-
-struct VisualBlock {
-    top_y: f32,
-    html: String,
-}
-
-fn transformed_object_box(obj: &PdfPageObject<'_>, parent_matrix: PdfMatrix) -> Option<PdfBox> {
-    let quad = obj.bounds().ok()?;
-    let rect = quad.transform(parent_matrix).to_rect();
-    let left = rect.left().value;
-    let bottom = rect.bottom().value;
-    let right = rect.right().value;
-    let top = rect.top().value;
-    if !left.is_finite() || !bottom.is_finite() || !right.is_finite() || !top.is_finite() {
+fn hex_to_xl_color(hex: &str) -> Option<XlColor> {
+    let clean = hex.trim().trim_start_matches('#');
+    if clean.len() != 6 {
         return None;
     }
-    Some(PdfBox {
-        left: left.min(right),
-        bottom: bottom.min(top),
-        right: left.max(right),
-        top: bottom.max(top),
-    })
+    let val = u32::from_str_radix(clean, 16).ok()?;
+    Some(XlColor::RGB(val))
 }
 
-fn is_bold_font(weight: Option<PdfFontWeight>, raw_name: &str, family: &str) -> bool {
-    if let Some(w) = weight {
-        match w {
-            PdfFontWeight::Weight600
-            | PdfFontWeight::Weight700Bold
-            | PdfFontWeight::Weight800
-            | PdfFontWeight::Weight900 => return true,
-            PdfFontWeight::Custom(v) if v >= 600 => return true,
-            _ => {}
+fn build_visual_xlsx_bytes(pdf_path: &str) -> Result<Vec<u8>, String> {
+    let pages = extract_pdf_tables_for_xlsx(pdf_path)?;
+    let mut wb = Workbook::new();
+
+    for page in pages {
+        let ws = wb.add_worksheet();
+        let _ = ws.set_name(&sanitize_sheet_name(
+            &format!("Page {}", page.page_index + 1),
+            page.page_index + 1,
+        ));
+
+        if page.tables.is_empty() {
+            for (ri, row) in page.fallback_rows.iter().enumerate() {
+                for (ci, val) in row.iter().enumerate() {
+                    let fmt = XlFormat::new().set_text_wrap();
+                    let _ = ws.write_string_with_format(ri as u32, ci as u16, val, &fmt);
+                }
+            }
+            continue;
+        }
+
+        let mut row_cursor: u32 = 0;
+        let mut max_col_widths: HashMap<u16, f64> = HashMap::new();
+
+        for tbl in &page.tables {
+            for row in &tbl.rows {
+                let mut col_cursor: u16 = 0;
+                let mut max_lines: usize = 1;
+                for cell in row {
+                    let mut fmt = XlFormat::new().set_text_wrap().set_align(FormatAlign::Top);
+                    if cell.is_header || cell.bold {
+                        fmt = fmt.set_bold();
+                    }
+                    if let Some(ref bg) = cell.bg_color_hex {
+                        if let Some(c) = hex_to_xl_color(bg) {
+                            fmt = fmt.set_background_color(c);
+                        }
+                    }
+                    if let Some(ref tc) = cell.text_color_hex {
+                        if let Some(c) = hex_to_xl_color(tc) {
+                            fmt = fmt.set_font_color(c);
+                        }
+                    }
+                    match cell.align {
+                        "center" => fmt = fmt.set_align(FormatAlign::Center),
+                        "right" => fmt = fmt.set_align(FormatAlign::Right),
+                        _ => {}
+                    }
+                    match tbl.border_style {
+                        TableBorderStyle::Grid => {
+                            fmt = fmt.set_border(FormatBorder::Thin);
+                        }
+                        TableBorderStyle::HorizontalOnly => {
+                            fmt = fmt
+                                .set_border_top(FormatBorder::Thin)
+                                .set_border_bottom(FormatBorder::Thin);
+                        }
+                        TableBorderStyle::None => {}
+                    }
+
+                    let line_count = cell.text.lines().count().max(1);
+                    max_lines = max_lines.max(line_count);
+                    let longest_line = cell
+                        .text
+                        .lines()
+                        .map(|l| l.chars().count())
+                        .max()
+                        .unwrap_or(8);
+                    let est_w = (longest_line as f64 + 3.0).clamp(12.0, 52.0);
+                    let entry = max_col_widths.entry(col_cursor).or_insert(12.0);
+                    if est_w > *entry {
+                        *entry = est_w;
+                    }
+
+                    let trimmed = cell.text.trim();
+                    let is_num_str = !trimmed.is_empty()
+                        && !(trimmed.len() > 1
+                            && trimmed.starts_with('0')
+                            && !trimmed.starts_with("0."))
+                        && trimmed.parse::<f64>().is_ok();
+
+                    if cell.colspan > 1 {
+                        let end_col = col_cursor + cell.colspan as u16 - 1;
+                        let _ = ws.merge_range(
+                            row_cursor,
+                            col_cursor,
+                            row_cursor,
+                            end_col,
+                            &cell.text,
+                            &fmt,
+                        );
+                    } else if is_num_str {
+                        let num = trimmed.parse::<f64>().unwrap();
+                        let _ = ws.write_number_with_format(row_cursor, col_cursor, num, &fmt);
+                    } else {
+                        let _ = ws.write_string_with_format(
+                            row_cursor,
+                            col_cursor,
+                            &cell.text,
+                            &fmt,
+                        );
+                    }
+                    col_cursor += cell.colspan.max(1) as u16;
+                }
+                if max_lines > 1 {
+                    let _ = ws.set_row_height(row_cursor, (max_lines as f64) * 15.0 + 4.0);
+                }
+                row_cursor += 1;
+            }
+            row_cursor += 1; // blank separator row between tables
+        }
+
+        for (ci, w) in max_col_widths {
+            let _ = ws.set_column_width(ci, w);
         }
     }
-    let combined = format!("{raw_name} {family}").to_lowercase();
-    ["bold", "black", "heavy", "semibold", "semi-bold", "demibold", "demi"]
-        .iter()
-        .any(|kw| combined.contains(kw))
+
+    wb.save_to_buffer()
+        .map_err(|e| format!("Failed to serialize XLSX workbook: {e}"))
 }
 
-fn is_italic_font(is_italic_flag: bool, italic_angle: Option<i32>, raw_name: &str, family: &str) -> bool {
-    if is_italic_flag || italic_angle.map(|a| a != 0).unwrap_or(false) {
-        return true;
-    }
-    let combined = format!("{raw_name} {family}").to_lowercase();
-    ["italic", "oblique", "slanted"]
-        .iter()
-        .any(|kw| combined.contains(kw))
-}
+fn build_visual_pptx_bytes(slides: &[PptxPageSlide]) -> Result<Vec<u8>, String> {
+    const EMU_PER_PT: f32 = 12700.0;
+    let first_w_pt = slides.first().map(|s| s.width_pt).unwrap_or(612.0).max(200.0);
+    let first_h_pt = slides.first().map(|s| s.height_pt).unwrap_or(792.0).max(200.0);
+    let sld_cx = (first_w_pt * EMU_PER_PT).round() as u64;
+    let sld_cy = (first_h_pt * EMU_PER_PT).round() as u64;
 
-#[allow(clippy::too_many_arguments)]
-fn collect_page_objects(
-    doc: &PdfDocument<'_>,
-    page_text: Option<&PdfPageText<'_>>,
-    obj: &PdfPageObject<'_>,
-    parent_matrix: PdfMatrix,
-    page_w: f32,
-    page_h: f32,
-    rects: &mut Vec<PdfRectFill>,
-    spans: &mut Vec<PdfTextSpan>,
-    images: &mut Vec<PdfImageBlock>,
-    depth: usize,
-) {
-    if depth > 8 {
-        return;
-    }
-    match obj {
-        PdfPageObject::XObjectForm(form_obj) => {
-            let child_matrix = form_obj
-                .matrix()
-                .map(|m| m * parent_matrix)
-                .unwrap_or(parent_matrix);
-            for child in form_obj.iter() {
-                collect_page_objects(
-                    doc,
-                    page_text,
-                    &child,
-                    child_matrix,
-                    page_w,
-                    page_h,
-                    rects,
-                    spans,
-                    images,
-                    depth + 1,
-                );
-            }
-        }
-        PdfPageObject::Path(path_obj) => {
-            let fill_mode = path_obj.fill_mode().unwrap_or(PdfPathFillMode::None);
-            if fill_mode == PdfPathFillMode::None {
-                return;
-            }
-            let Ok(color) = path_obj.fill_color() else {
-                return;
-            };
-            if color.alpha() <= 24 {
-                return;
-            }
-            let (r, g, b) = (color.red(), color.green(), color.blue());
-            if is_near_white(r, g, b) {
-                return;
-            }
-            let Some(bbox) = transformed_object_box(obj, parent_matrix) else {
-                return;
-            };
-            if bbox.width() < 2.0 || bbox.height() < 2.0 {
-                return;
-            }
-            // Ignore giant full-page background rects
-            if page_w > 0.0
-                && page_h > 0.0
-                && bbox.width() >= page_w * 0.96
-                && bbox.height() >= page_h * 0.96
-            {
-                return;
-            }
-            rects.push(PdfRectFill {
-                bbox,
-                color_hex: rgb_to_hex(r, g, b),
-            });
-        }
-        PdfPageObject::Text(text_obj) => {
-            if !text_obj.is_visible() {
-                return;
-            }
-            let raw_text = page_text
-                .map(|pt| pt.for_object(text_obj))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| text_obj.text());
-            if raw_text.trim().is_empty() {
-                return;
-            }
-            let Some(bbox) = transformed_object_box(obj, parent_matrix) else {
-                return;
-            };
-            let color_hex = match text_obj.fill_color() {
-                Ok(c) if c.alpha() > 16 => rgb_to_hex(c.red(), c.green(), c.blue()),
-                _ => "#111111".to_string(),
-            };
-            let base_sz = text_obj.unscaled_font_size().value.abs();
-            let scaled_sz = text_obj.scaled_font_size().value.abs();
-            let parent_vscale = (parent_matrix.c().powi(2) + parent_matrix.d().powi(2)).sqrt();
-            let raw_sz = if scaled_sz > 0.5 { scaled_sz } else { base_sz };
-            let font_size = (raw_sz * if parent_vscale > 0.01 { parent_vscale } else { 1.0 })
-                .clamp(6.0, 144.0);
-
-            let font = text_obj.font();
-            let raw_name = font.name();
-            let family = font.family();
-            let bold = is_bold_font(font.weight().ok(), &raw_name, &family);
-            let italic = is_italic_font(
-                font.is_italic(),
-                font.italic_angle().ok(),
-                &raw_name,
-                &family,
-            );
-            let font_family = clean_pdf_font_family(if !raw_name.is_empty() {
-                &raw_name
-            } else {
-                &family
-            });
-
-            spans.push(PdfTextSpan {
-                text: raw_text.replace(['\r', '\n'], " "),
-                bbox,
-                font_size,
-                font_family,
-                color_hex,
-                bg_color_hex: None,
-                bg_rect_idx: None,
-                bold,
-                italic,
-            });
-        }
-        PdfPageObject::Image(img_obj) => {
-            let Some(bbox) = transformed_object_box(obj, parent_matrix) else {
-                return;
-            };
-            if bbox.width() < 2.0 || bbox.height() < 2.0 {
-                return;
-            }
-            let dyn_img = match img_obj
-                .get_processed_image(doc)
-                .or_else(|_| img_obj.get_raw_image())
-            {
-                Ok(img) => img,
-                Err(_) => return,
-            };
-            if dyn_img.width() == 0 || dyn_img.height() == 0 {
-                return;
-            }
-            let mut png_bytes = Vec::new();
-            if dyn_img
-                .write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)
-                .is_err()
-                || png_bytes.is_empty()
-            {
-                return;
-            }
-            let data_url = format!("data:image/png;base64,{}", BASE64.encode(&png_bytes));
-            images.push(PdfImageBlock { bbox, data_url });
-        }
-        _ => {}
-    }
-}
-
-fn compute_median_font_size(spans: &[PdfTextSpan]) -> f32 {
-    if spans.is_empty() {
-        return 12.0;
-    }
-    let mut weighted: Vec<(f32, usize)> = spans
-        .iter()
-        .map(|s| ((s.font_size * 2.0).round() / 2.0, s.text.chars().count().max(1)))
-        .collect();
-    weighted.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    let total: usize = weighted.iter().map(|(_, w)| *w).sum();
-    let mid = total / 2;
-    let mut acc = 0usize;
-    for (sz, w) in weighted {
-        acc += w;
-        if acc >= mid {
-            return sz;
-        }
-    }
-    12.0
-}
-
-fn render_styled_span_html(span: &PdfTextSpan, include_bg_mark: bool) -> String {
-    let mut styles = Vec::new();
-    styles.push(format!("color:{}", span.color_hex));
-    styles.push(format!("font-size:{}", format_pt(span.font_size)));
-    if !span.font_family.is_empty() {
-        styles.push(format!("font-family:{}", escape_html(&span.font_family)));
-    }
-    let mut out = format!(
-        r#"<span style="{};">{}</span>"#,
-        styles.join("; "),
-        escape_html(&span.text)
+    let mut content_overrides = String::new();
+    let mut sld_ids = String::new();
+    let mut pres_rels = String::from(
+        r#"  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>
+"#,
     );
-    if include_bg_mark {
-        if let Some(ref bg) = span.bg_color_hex {
-            out = format!(
-                r#"<mark data-color="{bg}" style="background-color:{bg};">{out}</mark>"#
-            );
-        }
-    }
-    if span.italic {
-        out = format!("<em>{out}</em>");
-    }
-    if span.bold {
-        out = format!("<strong>{out}</strong>");
-    }
-    out
-}
 
-fn render_span_sequence_html(spans: &[PdfTextSpan], cell_bg: Option<&str>) -> String {
-    let mut out = String::new();
-    for (i, span) in spans.iter().enumerate() {
-        if i > 0 {
-            let prev = &spans[i - 1];
-            let gap = span.bbox.left - prev.bbox.right;
-            let ref_sz = prev.font_size.min(span.font_size).max(6.0);
-            let prev_ends_ws = prev.text.chars().last().map(|c| c.is_whitespace()).unwrap_or(false);
-            let cur_starts_ws = span.text.chars().next().map(|c| c.is_whitespace()).unwrap_or(false);
-            if gap > ref_sz * 0.15 && !prev_ends_ws && !cur_starts_ws {
-                out.push(' ');
-            }
-        }
-        let include_bg_mark = match (cell_bg, span.bg_color_hex.as_deref()) {
-            (Some(cb), Some(sb)) => !cb.eq_ignore_ascii_case(sb),
-            (None, Some(_)) => true,
-            _ => false,
-        };
-        out.push_str(&render_styled_span_html(span, include_bg_mark));
+    for (i, _s) in slides.iter().enumerate() {
+        let n = i + 1;
+        let rid = format!("rId{}", n + 2);
+        let sld_id = 256 + i;
+        content_overrides.push_str(&format!(
+            r#"  <Override PartName="/ppt/slides/slide{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
+"#
+        ));
+        sld_ids.push_str(&format!(r#"    <p:sldId id="{sld_id}" r:id="{rid}"/>"#));
+        sld_ids.push('\n');
+        pres_rels.push_str(&format!(
+            r#"  <Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide{n}.xml"/>
+"#
+        ));
     }
-    out
-}
 
-fn detect_row_alignment(spans: &[PdfTextSpan], page_w: f32) -> &'static str {
-    if spans.is_empty() || page_w <= 10.0 {
-        return "left";
-    }
-    let left = spans
-        .iter()
-        .map(|s| s.bbox.left)
-        .fold(f32::INFINITY, f32::min);
-    let right = spans
-        .iter()
-        .map(|s| s.bbox.right)
-        .fold(f32::NEG_INFINITY, f32::max);
-    let width = (right - left).max(0.0);
-    if width >= page_w * 0.80 {
-        return "left";
-    }
-    let mid = (left + right) * 0.5;
-    let left_margin = left;
-    let right_margin = page_w - right;
-    if (mid - page_w * 0.5).abs() <= page_w * 0.06
-        && left_margin > page_w * 0.12
-        && right_margin > page_w * 0.12
+    let content_types = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
+  <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
+  <Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>
+  <Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>
+  <Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>
+{content_overrides}</Types>"#
+    );
+
+    let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
+</Relationships>"#;
+
+    let presentation_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>
+  <p:sldIdLst>
+{sld_ids}  </p:sldIdLst>
+  <p:sldSz cx="{sld_cx}" cy="{sld_cy}"/>
+  <p:notesSz cx="{sld_cy}" cy="{sld_cx}"/>
+</p:presentation>"#
+    );
+
+    let pres_rels_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+{pres_rels}</Relationships>"#
+    );
+
+    let master_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
+  <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>
+  <p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>
+</p:sldMaster>"#;
+    let master_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>
+</Relationships>"#;
+    let layout_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank">
+  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
+</p:sldLayout>"#;
+    let layout_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
+</Relationships>"#;
+    let theme_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="RAlvahTheme">
+  <a:themeElements>
+    <a:clrScheme name="RAlvah">
+      <a:dk1><a:srgbClr val="111111"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+      <a:dk2><a:srgbClr val="334155"/></a:dk2><a:lt2><a:srgbClr val="F8FAFC"/></a:lt2>
+      <a:accent1><a:srgbClr val="3B82F6"/></a:accent1><a:accent2><a:srgbClr val="6366F1"/></a:accent2>
+      <a:accent3><a:srgbClr val="10B981"/></a:accent3><a:accent4><a:srgbClr val="F59E0B"/></a:accent4>
+      <a:accent5><a:srgbClr val="EF4444"/></a:accent5><a:accent6><a:srgbClr val="8B5CF6"/></a:accent6>
+      <a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink>
+    </a:clrScheme>
+    <a:fontScheme name="RAlvah"><a:majorFont><a:latin typeface="Arial"/></a:majorFont><a:minorFont><a:latin typeface="Arial"/></a:minorFont></a:fontScheme>
+    <a:fmtScheme name="RAlvah"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme>
+  </a:themeElements>
+</a:theme>"#;
+
+    let mut cursor = Cursor::new(Vec::new());
     {
-        "center"
-    } else if left_margin > page_w * 0.35 && right_margin < page_w * 0.18 {
-        "right"
-    } else {
-        "left"
-    }
-}
-
-fn split_row_into_cells(row: &VisualRow) -> (Vec<CellGroup>, bool) {
-    let distinct_rects: HashSet<usize> = row.spans.iter().filter_map(|s| s.bg_rect_idx).collect();
-    if distinct_rects.len() >= 2 {
-        let mut cells: Vec<CellGroup> = Vec::new();
-        for span in &row.spans {
-            let start_new = match cells.last() {
-                None => true,
-                Some(prev_cell) => {
-                    let prev_idx = prev_cell.spans.last().and_then(|s| s.bg_rect_idx);
-                    prev_idx != span.bg_rect_idx
-                }
-            };
-            if start_new {
-                cells.push(CellGroup {
-                    spans: vec![span.clone()],
-                    left: span.bbox.left,
-                    right: span.bbox.right,
-                    bg_color_hex: span.bg_color_hex.clone(),
-                });
-            } else if let Some(c) = cells.last_mut() {
-                c.left = c.left.min(span.bbox.left);
-                c.right = c.right.max(span.bbox.right);
-                c.spans.push(span.clone());
-            }
+        let mut zip = ZipWriter::new(&mut cursor);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        for (name, data) in [
+            ("[Content_Types].xml", content_types.as_bytes()),
+            ("_rels/.rels", root_rels.as_bytes()),
+            ("ppt/presentation.xml", presentation_xml.as_bytes()),
+            ("ppt/_rels/presentation.xml.rels", pres_rels_xml.as_bytes()),
+            ("ppt/slideMasters/slideMaster1.xml", master_xml.as_bytes()),
+            ("ppt/slideMasters/_rels/slideMaster1.xml.rels", master_rels.as_bytes()),
+            ("ppt/slideLayouts/slideLayout1.xml", layout_xml.as_bytes()),
+            ("ppt/slideLayouts/_rels/slideLayout1.xml.rels", layout_rels.as_bytes()),
+            ("ppt/theme/theme1.xml", theme_xml.as_bytes()),
+        ] {
+            zip.start_file(name, opts)
+                .map_err(|e| format!("ZIP error {name}: {e}"))?;
+            zip.write_all(data)
+                .map_err(|e| format!("ZIP write error {name}: {e}"))?;
         }
-        return (cells, true);
-    }
 
-    let mut cells: Vec<CellGroup> = Vec::new();
-    let gap_threshold = (row.max_font_size * 1.4).max(12.0);
-    for span in &row.spans {
-        let start_new = match cells.last() {
-            None => true,
-            Some(prev_cell) => (span.bbox.left - prev_cell.right) > gap_threshold,
-        };
-        if start_new {
-            cells.push(CellGroup {
-                spans: vec![span.clone()],
-                left: span.bbox.left,
-                right: span.bbox.right,
-                bg_color_hex: span.bg_color_hex.clone(),
-            });
-        } else if let Some(c) = cells.last_mut() {
-            c.left = c.left.min(span.bbox.left);
-            c.right = c.right.max(span.bbox.right);
-            if c.bg_color_hex != span.bg_color_hex {
-                c.bg_color_hex = None;
-            }
-            c.spans.push(span.clone());
-        }
-    }
-    (cells, false)
-}
+        let mut media_counter = 1usize;
+        for (si, slide) in slides.iter().enumerate() {
+            let n = si + 1;
+            let mut shapes_xml = String::new();
+            let mut rels_extra = String::new();
+            let mut media_entries: Vec<(String, Vec<u8>)> = Vec::new();
+            let mut obj_id = 2usize;
+            let mut next_rid = 2usize;
 
-fn rows_share_column_alignment(a: &[CellGroup], b: &[CellGroup]) -> bool {
-    if a.len() < 2 || b.len() < 2 {
-        return false;
-    }
-    let mut aligned = 0usize;
-    for ca in a {
-        let hits = b.iter().any(|cb| {
-            (ca.left - cb.left).abs() <= 28.0
-                || (ca.left < cb.right && ca.right > cb.left)
-        });
-        if hits {
-            aligned += 1;
-        }
-    }
-    aligned >= 2
-}
-
-fn render_table_cells_html(table_rows: &[Vec<CellGroup>]) -> String {
-    let first_is_header = if let Some(first) = table_rows.first() {
-        let first_bg = first.iter().find_map(|c| c.bg_color_hex.as_deref());
-        let second_bg = table_rows
-            .get(1)
-            .and_then(|r| r.iter().find_map(|c| c.bg_color_hex.as_deref()));
-        let all_bold = first
-            .iter()
-            .flat_map(|c| c.spans.iter())
-            .all(|s| s.bold);
-        (first_bg.is_some() && first_bg != second_bg) || (table_rows.len() >= 2 && all_bold)
-    } else {
-        false
-    };
-
-    let mut out = String::from("<table><tbody>\n");
-    for (ri, row) in table_rows.iter().enumerate() {
-        let tag = if ri == 0 && first_is_header { "th" } else { "td" };
-        out.push_str("<tr>");
-        for cell in row {
-            let mut styles = Vec::new();
-            if let Some(ref bg) = cell.bg_color_hex {
-                styles.push(format!("background-color:{bg}"));
-            }
-            if let Some(first_span) = cell.spans.first() {
-                if cell
-                    .spans
-                    .iter()
-                    .all(|s| s.color_hex.eq_ignore_ascii_case(&first_span.color_hex))
-                {
-                    styles.push(format!("color:{}", first_span.color_hex));
+            for el in &slide.elements {
+                match el {
+                    PptxElement::Rect { x_pt, y_top_pt, w_pt, h_pt, fill_hex, stroke_hex, stroke_pt } => {
+                        let x = (*x_pt * EMU_PER_PT).round().max(0.0) as u64;
+                        let y = (*y_top_pt * EMU_PER_PT).round().max(0.0) as u64;
+                        let cx = (*w_pt * EMU_PER_PT).round().max(1.0) as u64;
+                        let cy = (*h_pt * EMU_PER_PT).round().max(1.0) as u64;
+                        let fill_xml = match fill_hex {
+                            Some(h) => format!(r#"<a:solidFill><a:srgbClr val="{}"/></a:solidFill>"#, h.trim_start_matches('#')),
+                            None => "<a:noFill/>".to_string(),
+                        };
+                        let ln_xml = match stroke_hex {
+                            Some(h) => format!(
+                                r#"<a:ln w="{}"><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:ln>"#,
+                                (*stroke_pt * EMU_PER_PT).round().max(6350.0) as u64,
+                                h.trim_start_matches('#')
+                            ),
+                            None => r#"<a:ln><a:noFill/></a:ln>"#.to_string(),
+                        };
+                        shapes_xml.push_str(&format!(
+                            r#"<p:sp><p:nvSpPr><p:cNvPr id="{obj_id}" name="Rect {obj_id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{fill_xml}{ln_xml}</p:spPr></p:sp>"#
+                        ));
+                        obj_id += 1;
+                    }
+                    PptxElement::Image { x_pt, y_top_pt, w_pt, h_pt, png_bytes } => {
+                        let x = (*x_pt * EMU_PER_PT).round().max(0.0) as u64;
+                        let y = (*y_top_pt * EMU_PER_PT).round().max(0.0) as u64;
+                        let cx = (*w_pt * EMU_PER_PT).round().max(1.0) as u64;
+                        let cy = (*h_pt * EMU_PER_PT).round().max(1.0) as u64;
+                        let rid = format!("rId{next_rid}");
+                        next_rid += 1;
+                        let mname = format!("ppt/media/slide_img{media_counter}.png");
+                        let rel_target = format!("../media/slide_img{media_counter}.png");
+                        media_counter += 1;
+                        rels_extra.push_str(&format!(
+                            r#"  <Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="{rel_target}"/>
+"#
+                        ));
+                        media_entries.push((mname, png_bytes.clone()));
+                        shapes_xml.push_str(&format!(
+                            r#"<p:pic><p:nvPicPr><p:cNvPr id="{obj_id}" name="Image {obj_id}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#
+                        ));
+                        obj_id += 1;
+                    }
+                    PptxElement::TextBox {
+                        x_pt, y_top_pt, w_pt, h_pt, text, font_size_pt, font_family, color_hex, bold, italic, align
+                    } => {
+                        let x = (*x_pt * EMU_PER_PT).round().max(0.0) as u64;
+                        let y = (*y_top_pt * EMU_PER_PT).round().max(0.0) as u64;
+                        let cx = (*w_pt * EMU_PER_PT).round().max(1.0) as u64;
+                        let cy = (*h_pt * EMU_PER_PT).round().max(1.0) as u64;
+                        let sz_hundredths = (*font_size_pt * 100.0).round().clamp(600.0, 14400.0) as u32;
+                        let b_attr = if *bold { r#" b="1""# } else { "" };
+                        let i_attr = if *italic { r#" i="1""# } else { "" };
+                        let algn = match *align {
+                            "center" => "ctr",
+                            "right" => "r",
+                            _ => "l",
+                        };
+                        let col = color_hex.trim_start_matches('#');
+                        let ff = if font_family.is_empty() { "Arial" } else { font_family.as_str() };
+                        shapes_xml.push_str(&format!(
+                            r#"<p:sp><p:nvSpPr><p:cNvPr id="{obj_id}" name="Text {obj_id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr lIns="0" tIns="0" rIns="0" bIns="0" wrap="square"/><a:lstStyle/><a:p><a:pPr algn="{algn}"/><a:r><a:rPr lang="es-ES" sz="{sz_hundredths}"{b_attr}{i_attr}><a:solidFill><a:srgbClr val="{col}"/></a:solidFill><a:latin typeface="{}"/></a:rPr><a:t>{}</a:t></a:r></a:p></p:txBody></p:sp>"#,
+                            escape_xml(ff),
+                            escape_xml(text)
+                        ));
+                        obj_id += 1;
+                    }
                 }
             }
-            let style_attr = if styles.is_empty() {
-                String::new()
-            } else {
-                format!(r#" style="{};""#, styles.join("; "))
-            };
-            let inner = render_span_sequence_html(&cell.spans, cell.bg_color_hex.as_deref());
-            out.push_str(&format!("<{tag}{style_attr}>{inner}</{tag}>"));
-        }
-        out.push_str("</tr>\n");
-    }
-    out.push_str("</tbody></table>\n");
-    out
-}
 
-fn render_single_row_block(row: &VisualRow, page_w: f32, median_sz: f32) -> VisualBlock {
-    // Check if the entire row sits inside a single non-white filled rectangle (banner / callout).
-    let single_rect_idx = row
-        .spans
-        .first()
-        .and_then(|s| s.bg_rect_idx)
-        .filter(|idx| row.spans.iter().all(|s| s.bg_rect_idx == Some(*idx)));
-    if single_rect_idx.is_some() {
-        if let Some(bg) = row.spans.first().and_then(|s| s.bg_color_hex.as_deref()) {
-            let align = detect_row_alignment(&row.spans, page_w);
-            let mut cell_styles = vec![format!("background-color:{bg}")];
-            if align != "left" {
-                cell_styles.push(format!("text-align:{align}"));
-            }
-            if let Some(first_span) = row.spans.first() {
-                if row
-                    .spans
-                    .iter()
-                    .all(|s| s.color_hex.eq_ignore_ascii_case(&first_span.color_hex))
-                {
-                    cell_styles.push(format!("color:{}", first_span.color_hex));
-                }
-            }
-            let inner = render_span_sequence_html(&row.spans, Some(bg));
-            let html = format!(
-                "<table><tbody>\n<tr><td style=\"{};\">{inner}</td></tr>\n</tbody></table>\n",
-                cell_styles.join("; ")
+            let slide_xml = format!(
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes_xml}</p:spTree></p:cSld>
+</p:sld>"#
             );
-            return VisualBlock {
-                top_y: row.top,
-                html,
-            };
-        }
-    }
+            let sname = format!("ppt/slides/slide{n}.xml");
+            zip.start_file(&sname, opts)
+                .map_err(|e| format!("ZIP error {sname}: {e}"))?;
+            zip.write_all(slide_xml.as_bytes())
+                .map_err(|e| format!("ZIP write error {sname}: {e}"))?;
 
-    let tag = if row.max_font_size >= median_sz * 1.6 {
-        "h1"
-    } else if row.max_font_size >= median_sz * 1.35 {
-        "h2"
-    } else if row.max_font_size >= median_sz * 1.25 {
-        "h3"
-    } else {
-        "p"
-    };
-    let align = detect_row_alignment(&row.spans, page_w);
-    let style_attr = if align != "left" {
-        format!(r#" style="text-align:{align};""#)
-    } else {
-        String::new()
-    };
-    let inner = render_span_sequence_html(&row.spans, None);
-    VisualBlock {
-        top_y: row.top,
-        html: format!("<{tag}{style_attr}>{inner}</{tag}>\n"),
+            let srels = format!(
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+{rels_extra}</Relationships>"#
+            );
+            let rname = format!("ppt/slides/_rels/slide{n}.xml.rels");
+            zip.start_file(&rname, opts)
+                .map_err(|e| format!("ZIP error {rname}: {e}"))?;
+            zip.write_all(srels.as_bytes())
+                .map_err(|e| format!("ZIP write error {rname}: {e}"))?;
+
+            for (mpath, mbytes) in media_entries {
+                zip.start_file(&mpath, opts)
+                    .map_err(|e| format!("ZIP error {mpath}: {e}"))?;
+                zip.write_all(&mbytes)
+                    .map_err(|e| format!("ZIP write error {mpath}: {e}"))?;
+            }
+        }
+        zip.finish()
+            .map_err(|e| format!("ZIP finish error: {e}"))?;
     }
+    Ok(cursor.into_inner())
 }
 
 pub fn extract_pdf_visual_html(pdf_path: &str) -> Result<String, String> {
-    let pdfium = bind_pdfium()?;
-    let doc = pdfium
-        .load_pdf_from_file(pdf_path, None)
-        .map_err(|e| format!("Failed to open PDF '{pdf_path}': {e}"))?;
-    let count = doc.pages().len();
-    let mut page_htmls: Vec<String> = Vec::with_capacity(count as usize);
-
-    for page_idx in 0..count {
-        let page = doc
-            .pages()
-            .get(page_idx)
-            .map_err(|e| format!("Failed to read page {}: {e}", page_idx + 1))?;
-        let page_w = page.width().value.max(1.0);
-        let page_h = page.height().value.max(1.0);
-        let page_text = page.text().ok();
-
-        let mut rects: Vec<PdfRectFill> = Vec::new();
-        let mut spans: Vec<PdfTextSpan> = Vec::new();
-        let mut images: Vec<PdfImageBlock> = Vec::new();
-
-        for obj in page.objects().iter() {
-            collect_page_objects(
-                &doc,
-                page_text.as_ref(),
-                &obj,
-                PdfMatrix::IDENTITY,
-                page_w,
-                page_h,
-                &mut rects,
-                &mut spans,
-                &mut images,
-                0,
-            );
-        }
-
-        // 1. Match each text span against smallest enclosing non-white filled rectangle.
-        for span in &mut spans {
-            let cx = span.bbox.cx();
-            let cy = span.bbox.cy();
-            let mut best: Option<(usize, f32)> = None;
-            for (idx, rect) in rects.iter().enumerate() {
-                if rect.bbox.height() >= span.font_size * 0.5
-                    && rect.bbox.contains_point(cx, cy, 1.5)
-                {
-                    let area = rect.bbox.area();
-                    if best.map(|(_, a)| area < a).unwrap_or(true) {
-                        best = Some((idx, area));
-                    }
-                }
-            }
-            if let Some((idx, _)) = best {
-                span.bg_rect_idx = Some(idx);
-                span.bg_color_hex = Some(rects[idx].color_hex.clone());
-            }
-        }
-
-        // 2. Sort spans top-to-bottom (descending PDF y) and group into horizontal rows.
-        spans.sort_by(|a, b| {
-            b.bbox
-                .cy()
-                .partial_cmp(&a.bbox.cy())
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| {
-                    a.bbox
-                        .left
-                        .partial_cmp(&b.bbox.left)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-        });
-
-        let median_sz = compute_median_font_size(&spans);
-
-        let mut rows: Vec<VisualRow> = Vec::new();
-        for span in spans {
-            let cy = span.bbox.cy();
-            let joined = if let Some(last) = rows.last_mut() {
-                let tol = last.max_font_size.max(span.font_size) * 0.65;
-                if (last.cy - cy).abs() <= tol {
-                    let n = last.spans.len() as f32;
-                    last.cy = (last.cy * n + cy) / (n + 1.0);
-                    last.top = last.top.max(span.bbox.top);
-                    last.max_font_size = last.max_font_size.max(span.font_size);
-                    last.spans.push(span.clone());
-                    true
-                } else {
-                    false
-                }
-            } else {
-                false
-            };
-            if !joined {
-                rows.push(VisualRow {
-                    top: span.bbox.top,
-                    cy,
-                    max_font_size: span.font_size,
-                    spans: vec![span],
-                });
-            }
-        }
-        for row in &mut rows {
-            row.spans.sort_by(|a, b| {
-                a.bbox
-                    .left
-                    .partial_cmp(&b.bbox.left)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-        }
-
-        // 3. Detect table blocks vs single rows (headings, paragraphs, colored banners).
-        let row_cells: Vec<(Vec<CellGroup>, bool)> =
-            rows.iter().map(split_row_into_cells).collect();
-
-        let mut blocks: Vec<VisualBlock> = Vec::new();
-        let mut i = 0usize;
-        while i < rows.len() {
-            let (ref cells_i, rect_celled_i) = row_cells[i];
-            if cells_i.len() >= 2 {
-                let mut end = i + 1;
-                while end < rows.len() {
-                    let (ref cells_e, rect_celled_e) = row_cells[end];
-                    let prev_cells = &row_cells[end - 1].0;
-                    if cells_e.len() >= 2
-                        && (rect_celled_e
-                            || row_cells[end - 1].1
-                            || rows_share_column_alignment(prev_cells, cells_e))
-                    {
-                        end += 1;
-                    } else {
-                        break;
-                    }
-                }
-                if end - i >= 2 || rect_celled_i {
-                    let tbl_slice: Vec<Vec<CellGroup>> =
-                        row_cells[i..end].iter().map(|(c, _)| c.clone()).collect();
-                    blocks.push(VisualBlock {
-                        top_y: rows[i].top,
-                        html: render_table_cells_html(&tbl_slice),
-                    });
-                    i = end;
-                    continue;
-                }
-            }
-            blocks.push(render_single_row_block(&rows[i], page_w, median_sz));
-            i += 1;
-        }
-
-        // 4. Interleave embedded images at their vertical reading position.
-        for img in images {
-            blocks.push(VisualBlock {
-                top_y: img.bbox.top,
-                html: format!(
-                    "<p><img src=\"{}\" style=\"max-width:100%; height:auto;\" /></p>\n",
-                    escape_html(&img.data_url)
-                ),
-            });
-        }
-
-        blocks.sort_by(|a, b| {
-            b.top_y
-                .partial_cmp(&a.top_y)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-        let mut p_html = String::new();
-        for blk in blocks {
-            p_html.push_str(&blk.html);
-        }
-        if p_html.trim().is_empty() {
-            // Fallback to raw PDFium text if page had no inspectable objects
-            if let Some(pt) = page_text {
-                let fallback = pt.all().replace("\r\n", "\n");
-                if !fallback.trim().is_empty() {
-                    p_html = plain_text_to_html(&fallback);
-                }
-            }
-        }
-        page_htmls.push(p_html);
-    }
-
-    let joined = page_htmls.join("<hr data-page-break=\"true\" />\n");
-    if joined.trim().is_empty() {
-        Ok("<p></p>".to_string())
-    } else {
-        Ok(joined)
-    }
+    Ok(extract_pdf_visual_document(pdf_path)?.html)
 }
 
 pub fn convert_pdf_for_edit(
@@ -3657,21 +4299,26 @@ pub fn convert_pdf_for_edit(
             write_bytes_atomic(&out, md.as_bytes())
         }
         "html" | "htm" => {
-            let body_html = extract_pdf_visual_html(pdf_path)?;
+            let vis = extract_pdf_visual_document(pdf_path)?;
+            let pw = vis.page_meta.width_pt;
+            let ml = vis.page_meta.margin_left_pt;
+            let mr = vis.page_meta.margin_right_pt;
+            let mt = vis.page_meta.margin_top_pt;
+            let mb = vis.page_meta.margin_bottom_pt;
             let doc_html = format!(
-                "<!DOCTYPE html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Converted PDF</title><style>body{{font-family:Arial,sans-serif;line-height:1.4;margin:24px;color:#111;}}table{{border-collapse:collapse;width:100%;margin:8px 0;}}th,td{{border:1px solid #cbd5e1;padding:6px 8px;vertical-align:top;}}hr[data-page-break=\"true\"]{{border:0;border-top:2px dashed #94a3b8;margin:24px 0;page-break-after:always;}}img{{max-width:100%;height:auto;}}</style></head>\n<body>\n{body_html}\n</body>\n</html>\n"
+                "<!DOCTYPE html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Converted PDF</title><style>body{{font-family:Arial,sans-serif;line-height:1.42;color:#111;background:#e2e8f0;margin:0;padding:24px;}}.page{{max-width:{pw:.1}pt;margin:0 auto;background:#fff;padding:{mt:.1}pt {mr:.1}pt {mb:.1}pt {ml:.1}pt;box-shadow:0 8px 30px rgba(0,0,0,.14);border-radius:4px;}}table{{border-collapse:collapse;width:100%;margin:8pt 0;table-layout:fixed;}}th,td{{padding:4pt 6pt;vertical-align:top;}}table[data-border-style=\"grid\"] th,table[data-border-style=\"grid\"] td{{border:1px solid var(--tbl-border,#cbd5e1);}}table[data-border-style=\"horizontal\"]{{border-top:1px solid var(--tbl-border,#cbd5e1);border-bottom:1px solid var(--tbl-border,#cbd5e1);}}table[data-border-style=\"horizontal\"] tr{{border-bottom:1px solid var(--tbl-border,#cbd5e1);}}table[data-border-style=\"horizontal\"] th,table[data-border-style=\"horizontal\"] td{{border:none;}}table[data-border-style=\"none\"] th,table[data-border-style=\"none\"] td{{border:none;}}[data-callout=\"true\"]{{border-radius:4pt;margin:8pt 0;}}hr[data-page-break=\"true\"]{{border:0;border-top:2px dashed #94a3b8;margin:24px 0;page-break-after:always;}}img{{max-width:100%;height:auto;}}</style></head>\n<body><div class=\"page\">\n{}\n</div></body>\n</html>\n",
+                vis.html
             );
             write_bytes_atomic(&out, doc_html.as_bytes())
         }
         "docx" => {
-            let visual_html = extract_pdf_visual_html(pdf_path)?;
-            let bytes = build_docx_bytes(&visual_html)?;
+            let vis = extract_pdf_visual_document(pdf_path)?;
+            let bytes = build_docx_bytes(&vis.html, Some(&vis.page_meta))?;
             write_bytes_atomic(&out, &bytes)
         }
         "odt" => {
-            // Reconstruct visual DOCX natively (preserves colors, shading, tables, images), then convert DOCX -> ODT
-            let visual_html = extract_pdf_visual_html(pdf_path)?;
-            let docx_bytes = build_docx_bytes(&visual_html)?;
+            let vis = extract_pdf_visual_document(pdf_path)?;
+            let docx_bytes = build_docx_bytes(&vis.html, Some(&vis.page_meta))?;
             let tmp_docx = std::env::temp_dir().join(format!("ralvah_odt_stage_{}.docx", Uuid::new_v4()));
             fs::write(&tmp_docx, &docx_bytes)
                 .map_err(|e| format!("Failed to stage temp DOCX for ODT: {e}"))?;
@@ -3680,48 +4327,12 @@ pub fn convert_pdf_for_edit(
             res.map_err(|e| format!("PDF to ODT conversion failed: {e}"))
         }
         "xlsx" => {
-            let pages = extract_pdf_page_texts(pdf_path)?;
-            let col_re = Regex::new(r"\s{2,}|\t+").unwrap();
-            let mut sheets = Vec::with_capacity(pages.len());
-            for (i, ptext) in pages.iter().enumerate() {
-                let rows: Vec<Vec<String>> = ptext
-                    .lines()
-                    .map(str::trim)
-                    .filter(|l| !l.is_empty())
-                    .map(|l| col_re.split(l).map(|c| c.trim().to_string()).collect())
-                    .collect();
-                sheets.push(SheetData {
-                    name: format!("Page {}", i + 1),
-                    rows,
-                });
-            }
-            let bytes = build_xlsx_bytes(&sheets)?;
+            let bytes = build_visual_xlsx_bytes(pdf_path)?;
             write_bytes_atomic(&out, &bytes)
         }
         "pptx" => {
-            let pages = extract_pdf_page_texts(pdf_path)?;
-            let slides: Vec<SlideData> = pages
-                .iter()
-                .enumerate()
-                .map(|(i, ptext)| {
-                    let lines: Vec<&str> = ptext
-                        .lines()
-                        .map(str::trim)
-                        .filter(|l| !l.is_empty())
-                        .collect();
-                    let (title, body) = if let Some((first, rest)) = lines.split_first() {
-                        (first.to_string(), rest.join("\n"))
-                    } else {
-                        (format!("Slide {}", i + 1), String::new())
-                    };
-                    SlideData {
-                        index: i + 1,
-                        title,
-                        body,
-                    }
-                })
-                .collect();
-            let bytes = build_pptx_bytes(&slides)?;
+            let slides = extract_pdf_slides_for_pptx(pdf_path)?;
+            let bytes = build_visual_pptx_bytes(&slides)?;
             write_bytes_atomic(&out, &bytes)
         }
         other => Err(format!("Unsupported target format '{other}' for convert_pdf_for_edit")),
@@ -3749,6 +4360,7 @@ mod tests {
             format: "txt".into(),
             html: "<p>Hello</p><p>World</p>".into(),
             plain_text: "Hello\n\nWorld".into(),
+            page_meta: None,
         };
         save_editable_document(&txt_path.to_string_lossy(), &txt_doc).unwrap();
         let loaded_txt = load_editable_document(&txt_path.to_string_lossy()).unwrap();
@@ -3812,17 +4424,18 @@ mod tests {
             format: "docx".into(),
             html: original_html.into(),
             plain_text: String::new(),
+            page_meta: None,
         };
         save_editable_document(&docx_path.to_string_lossy(), &doc).unwrap();
         let loaded = load_editable_document(&docx_path.to_string_lossy()).unwrap();
         match loaded {
             EditableDocument::RichText { html, plain_text, .. } => {
-                assert!(html.contains("<h1>Report</h1>"), "got: {html}");
+                assert!(html.contains("<h1") && html.contains(">Report</h1>"), "got: {html}");
                 assert!(html.contains("<strong>bold</strong>"), "got: {html}");
                 assert!(html.contains("<em>italic</em>"), "got: {html}");
                 assert!(html.contains("<u>under</u>"), "got: {html}");
-                assert!(html.contains("<li>First</li>"), "got: {html}");
-                assert!(html.contains("<table>"), "got: {html}");
+                assert!(html.contains("<li") && html.contains(">First</li>"), "got: {html}");
+                assert!(html.contains("<table"), "got: {html}");
                 assert!(html.contains("Ana") && html.contains("98"), "got: {html}");
                 assert!(plain_text.contains("Report"));
             }
@@ -4207,5 +4820,170 @@ mod tests {
         assert!(contains_hex_near(&html_file, (15, 51, 115), 3));
 
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn test_benchmarks_docx_xlsx_pptx_roundtrip() {
+        use crate::pdf_layout::test_helpers::*;
+        let d = temp_dir();
+
+        // Benchmark 1: Horizontal-only 5-col table -> DOCX roundtrip
+        let b1_pdf = d.join("b1.pdf");
+        build_benchmark1_exam_pdf(&b1_pdf);
+        let b1_docx = d.join("b1.docx");
+        convert_pdf_for_edit(&b1_pdf.to_string_lossy(), "docx", Some(&b1_docx.to_string_lossy())).unwrap();
+        let b1_loaded = load_editable_document(&b1_docx.to_string_lossy()).unwrap();
+        match &b1_loaded {
+            EditableDocument::RichText { html, page_meta, .. } => {
+                assert!(page_meta.is_some(), "expected page_meta on converted DOCX");
+                assert!(html.contains(r#"data-border-style="horizontal""#), "expected horizontal border style: {html}");
+                assert!(html.contains("Pures o mazamorras") && html.contains("aceite"), "expected merged cell text: {html}");
+                assert!(html.contains("<ul>"), "expected bullet list: {html}");
+            }
+            _ => panic!("Expected RichText"),
+        }
+
+        // Benchmark 1 -> styled XLSX
+        let b1_xlsx = d.join("b1.xlsx");
+        convert_pdf_for_edit(&b1_pdf.to_string_lossy(), "xlsx", Some(&b1_xlsx.to_string_lossy())).unwrap();
+        let b1_xl_loaded = load_editable_document(&b1_xlsx.to_string_lossy()).unwrap();
+        match b1_xl_loaded {
+            EditableDocument::Spreadsheet { sheets, .. } => {
+                assert_eq!(sheets.len(), 1);
+                assert_eq!(sheets[0].rows.len(), 3, "expected 3 structured rows in XLSX: {:?}", sheets[0].rows);
+                assert_eq!(sheets[0].rows[0].len(), 5, "expected 5 columns in XLSX");
+            }
+            _ => panic!("Expected Spreadsheet"),
+        }
+
+        // Benchmark 2: Invoice -> DOCX roundtrip (grid + colspan + callout + underline + strike + image)
+        let b2_pdf = d.join("b2.pdf");
+        build_benchmark2_invoice_pdf(&b2_pdf);
+        let b2_docx = d.join("b2.docx");
+        convert_pdf_for_edit(&b2_pdf.to_string_lossy(), "docx", Some(&b2_docx.to_string_lossy())).unwrap();
+        let b2_loaded = load_editable_document(&b2_docx.to_string_lossy()).unwrap();
+        match &b2_loaded {
+            EditableDocument::RichText { html, .. } => {
+                assert!(html.contains(r#"data-border-style="grid""#), "expected grid table: {html}");
+                assert!(html.contains(r#"colspan="2""#), "expected colspan=2: {html}");
+                assert!(html.contains(r#"data-callout="true""#), "expected callout roundtrip: {html}");
+                assert!(html.contains("<u>"), "expected underline roundtrip: {html}");
+                assert!(html.contains("<s>"), "expected strike roundtrip: {html}");
+                assert!(html.contains("data-pdf-w-pt=\"96\""), "expected exact image width roundtrip: {html}");
+            }
+            _ => panic!("Expected RichText"),
+        }
+
+        // Benchmark 2 -> visual PPTX
+        let b2_pptx = d.join("b2.pptx");
+        convert_pdf_for_edit(&b2_pdf.to_string_lossy(), "pptx", Some(&b2_pptx.to_string_lossy())).unwrap();
+        let zip_file = fs::File::open(&b2_pptx).unwrap();
+        let mut archive = ZipArchive::new(zip_file).unwrap();
+        let mut slide_xml = String::new();
+        archive.by_name("ppt/slides/slide1.xml").unwrap().read_to_string(&mut slide_xml).unwrap();
+        assert!(slide_xml.contains("<p:pic>"), "expected embedded image in visual PPTX");
+        assert!(slide_xml.contains("INVOICE #2026-0042"), "expected title in visual PPTX");
+
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[ignore]
+    fn generate_visual_audit_samples() {
+        use crate::pdf_layout::test_helpers::*;
+        let out_dir = PathBuf::from(
+            r"C:\Users\PC\.gemini\antigravity\brain\d023cd0a-e87b-4812-9ade-59ad5c44c7ea\scratch\visual_audit",
+        );
+        fs::create_dir_all(&out_dir).unwrap();
+
+        let cases: Vec<(&str, fn(&Path))> = vec![
+            ("bench1_exam", build_benchmark1_exam_pdf),
+            ("bench2_invoice", build_benchmark2_invoice_pdf),
+            ("bench3_resume", build_benchmark3_resume_pdf),
+            ("bench4_vector", build_benchmark4_vector_pdf),
+        ];
+
+        for (name, builder) in cases {
+            let orig_pdf = out_dir.join(format!("{name}_orig.pdf"));
+            let conv_docx = out_dir.join(format!("{name}_conv.docx"));
+            let conv_pdf = out_dir.join(format!("{name}_conv.pdf"));
+            builder(&orig_pdf);
+            convert_pdf_for_edit(
+                &orig_pdf.to_string_lossy(),
+                "docx",
+                Some(&conv_docx.to_string_lossy()),
+            )
+            .unwrap();
+            office_to_pdf(&conv_docx.to_string_lossy(), Some(&conv_pdf.to_string_lossy())).unwrap();
+
+            // Render both orig_pdf & conv_pdf page 0 to PNG and stitch side-by-side!
+            let pdfium = bind_pdfium().unwrap();
+            let render_p0 = |p: &Path| -> image::RgbaImage {
+                let doc = pdfium.load_pdf_from_file(p, None).unwrap();
+                let page = doc.pages().get(0).unwrap();
+                let cfg = pdfium_render::prelude::PdfRenderConfig::new().set_target_width(720);
+                let img = page.render_with_config(&cfg).unwrap().as_image().unwrap().to_rgba8();
+                img
+            };
+            let left = render_p0(&orig_pdf);
+            let right = render_p0(&conv_pdf);
+            let gap = 24u32;
+            let h = left.height().max(right.height());
+            let mut side = image::RgbaImage::from_pixel(
+                left.width() + gap + right.width(),
+                h,
+                image::Rgba([226, 232, 240, 255]),
+            );
+            image::imageops::overlay(&mut side, &left, 0, 0);
+            image::imageops::overlay(&mut side, &right, (left.width() + gap) as i64, 0);
+            side.save(out_dir.join(format!("{name}_side_by_side.png"))).unwrap();
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn audit_real_uploaded_worksheet() {
+        let orig_pdf = PathBuf::from(
+            r"C:\Users\PC\.gemini\antigravity\brain\d023cd0a-e87b-4812-9ade-59ad5c44c7ea\.user_uploaded\media_1798237541293_fa540d32.pdf",
+        );
+        let out_dir = PathBuf::from(
+            r"C:\Users\PC\.gemini\antigravity\brain\d023cd0a-e87b-4812-9ade-59ad5c44c7ea\scratch\visual_audit",
+        );
+        fs::create_dir_all(&out_dir).unwrap();
+        let tag = std::env::var("RALVAH_AUDIT_TAG").unwrap_or_else(|_| "before".to_string());
+
+        println!("{}", crate::pdf_layout::debug_dump_page_geometry(&orig_pdf.to_string_lossy()));
+
+        let vis = extract_pdf_visual_document(&orig_pdf.to_string_lossy()).unwrap();
+        let html_preview = &vis.html[..vis.html.len().min(2200)];
+        println!("HTML_LEN={} TABLES={}\nHTML_HEAD:\n{}\n", vis.html.len(), vis.pages[0].tables.len(), html_preview);
+        fs::write(out_dir.join(format!("real_worksheet_{tag}.html")), &vis.html).unwrap();
+
+        let conv_docx = out_dir.join(format!("real_worksheet_{tag}.docx"));
+        let conv_pdf = out_dir.join(format!("real_worksheet_{tag}.pdf"));
+        convert_pdf_for_edit(&orig_pdf.to_string_lossy(), "docx", Some(&conv_docx.to_string_lossy())).unwrap();
+        office_to_pdf(&conv_docx.to_string_lossy(), Some(&conv_pdf.to_string_lossy())).unwrap();
+
+        let pdfium = bind_pdfium().unwrap();
+        let render_p0 = |p: &Path| -> image::RgbaImage {
+            let doc = pdfium.load_pdf_from_file(p, None).unwrap();
+            let page = doc.pages().get(0).unwrap();
+            let cfg = pdfium_render::prelude::PdfRenderConfig::new().set_target_width(720);
+            let img = page.render_with_config(&cfg).unwrap().as_image().unwrap().to_rgba8();
+            img
+        };
+        let left = render_p0(&orig_pdf);
+        let right = render_p0(&conv_pdf);
+        let gap = 24u32;
+        let h = left.height().max(right.height());
+        let mut side = image::RgbaImage::from_pixel(
+            left.width() + gap + right.width(),
+            h,
+            image::Rgba([226, 232, 240, 255]),
+        );
+        image::imageops::overlay(&mut side, &left, 0, 0);
+        image::imageops::overlay(&mut side, &right, (left.width() + gap) as i64, 0);
+        side.save(out_dir.join(format!("real_worksheet_{tag}.png"))).unwrap();
+        println!("SAVED=real_worksheet_{tag}.png");
     }
 }

@@ -1,13 +1,20 @@
 import { useEffect, useState } from "react";
 import {
   BookOpen,
+  Check,
   Cpu,
+  Eye,
+  EyeOff,
   Globe,
   HardDrive,
+  HelpCircle,
+  KeyRound,
   Moon,
   ScanText,
   Settings,
+  Sparkles,
   Sun,
+  Trash2,
   X,
   Zap,
 } from "lucide-react";
@@ -20,8 +27,17 @@ interface SettingsModalProps {
   hardwareInfo: HardwareInfo | null;
   onClose: () => void;
   onSave: (next: AppSettings) => Promise<void> | void;
+  onAiActivationChange?: (next: AppSettings, activated: boolean) => Promise<void> | void;
+  onOpenAiTutorial?: () => void;
   onHardwareUpdate?: (info: HardwareInfo) => void;
 }
+
+const PROVIDER_DEFAULTS: Record<AppSettings["ai_provider"], string> = {
+  gemini: "gemini-2.5-flash",
+  openai: "gpt-4o-mini",
+  anthropic: "claude-3-5-sonnet-latest",
+  custom: "llama3.2",
+};
 
 export default function SettingsModal({
   open,
@@ -29,17 +45,23 @@ export default function SettingsModal({
   hardwareInfo,
   onClose,
   onSave,
+  onAiActivationChange,
+  onOpenAiTutorial,
   onHardwareUpdate,
 }: SettingsModalProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [hw, setHw] = useState<HardwareInfo | null>(hardwareInfo);
   const [saving, setSaving] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [confirmPromptOpen, setConfirmPromptOpen] = useState(false);
 
   const languages = getAvailableLanguages();
 
   useEffect(() => {
     if (!open) return;
     setDraft(settings);
+    setConfirmPromptOpen(false);
+    setShowApiKey(false);
     getHardwareInfo()
       .then((info) => {
         setHw(info);
@@ -88,7 +110,7 @@ export default function SettingsModal({
                 {t("Settings")}
               </h2>
               <p className="text-[11px] text-[var(--text-muted)]">
-                RAlvah v3.0.0 — Preferencias locales
+                RAlvah v3.2.0 — Preferencias locales
               </p>
             </div>
           </div>
@@ -248,6 +270,219 @@ export default function SettingsModal({
                   {opt.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* AI Assistant BYOK Card with explicit green Confirm button */}
+          <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                <Sparkles className="h-4 w-4 text-emerald-400" />
+                <span>Asistente de IA (BYOK — API Key)</span>
+              </div>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                  draft.ai_enabled && draft.ai_api_key.trim()
+                    ? "bg-emerald-500/15 text-emerald-400"
+                    : "bg-[var(--glass-hover)] text-[var(--text-muted)]"
+                }`}
+              >
+                {draft.ai_enabled && draft.ai_api_key.trim() ? "IA Activa" : "Inactivo"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Proveedor
+                </label>
+                <select
+                  value={draft.ai_provider}
+                  onChange={(e) => {
+                    const nextProv = e.target.value as AppSettings["ai_provider"];
+                    setDraft((d) => {
+                      const prevDefault = PROVIDER_DEFAULTS[d.ai_provider];
+                      const nextModel =
+                        !d.ai_model.trim() || d.ai_model === prevDefault
+                          ? PROVIDER_DEFAULTS[nextProv]
+                          : d.ai_model;
+                      return { ...d, ai_provider: nextProv, ai_model: nextModel };
+                    });
+                  }}
+                  className="glass-select text-xs"
+                >
+                  <option value="gemini">Google Gemini</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic Claude</option>
+                  <option value="custom">Personalizado (OpenAI-Compatible)</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Modelo
+                </label>
+                <input
+                  type="text"
+                  value={draft.ai_model}
+                  onChange={(e) => setDraft((d) => ({ ...d, ai_model: e.target.value }))}
+                  placeholder={PROVIDER_DEFAULTS[draft.ai_provider]}
+                  className="glass-input text-xs"
+                />
+              </div>
+            </div>
+
+            {draft.ai_provider === "custom" && (
+              <div className="mt-3 space-y-1">
+                <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Base URL (ej. http://localhost:11434/v1)
+                </label>
+                <input
+                  type="text"
+                  value={draft.ai_base_url}
+                  onChange={(e) => setDraft((d) => ({ ...d, ai_base_url: e.target.value }))}
+                  placeholder="http://localhost:11434/v1"
+                  className="glass-input text-xs"
+                />
+              </div>
+            )}
+
+            <div className="mt-3 space-y-1.5">
+              <label className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <KeyRound className="h-3 w-3" />
+                <span>API Key</span>
+              </label>
+
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type={showApiKey ? "text" : "password"}
+                    value={draft.ai_api_key}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val.trim() === "") {
+                        const cleared: AppSettings = {
+                          ...draft,
+                          ai_api_key: "",
+                          ai_enabled: false,
+                        };
+                        setDraft(cleared);
+                        setConfirmPromptOpen(false);
+                        if (draft.ai_enabled || settings.ai_enabled) {
+                          onAiActivationChange?.(cleared, false);
+                        }
+                      } else if (draft.ai_enabled && val !== draft.ai_api_key) {
+                        setDraft((d) => ({ ...d, ai_api_key: val, ai_enabled: false }));
+                        setConfirmPromptOpen(false);
+                      } else {
+                        setDraft((d) => ({ ...d, ai_api_key: val }));
+                      }
+                    }}
+                    placeholder="Pega tu API Key aquí…"
+                    className="glass-input pr-16 text-xs"
+                    autoComplete="off"
+                  />
+                  <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      title={showApiKey ? "Ocultar" : "Mostrar"}
+                      className="glass-icon-btn h-6 w-6 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      {showApiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                    {draft.ai_api_key.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cleared: AppSettings = {
+                            ...draft,
+                            ai_api_key: "",
+                            ai_enabled: false,
+                          };
+                          setDraft(cleared);
+                          setConfirmPromptOpen(false);
+                          onAiActivationChange?.(cleared, false);
+                        }}
+                        title="Borrar API Key y desactivar IA"
+                        className="glass-icon-btn h-6 w-6 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {draft.ai_api_key.trim().length > 0 && !draft.ai_enabled && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmPromptOpen(true)}
+                    className="shrink-0 cursor-pointer rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110 active:scale-[0.98]"
+                    style={{ background: "#10b981" }}
+                  >
+                    ¿Confirmar?
+                  </button>
+                )}
+
+                {draft.ai_enabled && draft.ai_api_key.trim().length > 0 && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-400">
+                    <Check className="h-3.5 w-3.5" />
+                    Activa
+                  </span>
+                )}
+              </div>
+
+              {confirmPromptOpen && !draft.ai_enabled && (
+                <div className="animate-glass-in mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5">
+                  <span className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                    ¿Confirmar esta API Key y activar el Asistente de IA?
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmPromptOpen(false);
+                      }}
+                      className="glass-btn px-3 py-1 text-[11px]"
+                    >
+                      No
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const activated: AppSettings = {
+                          ...draft,
+                          ai_enabled: true,
+                          ai_api_key: draft.ai_api_key.trim(),
+                        };
+                        setDraft(activated);
+                        setConfirmPromptOpen(false);
+                        await onAiActivationChange?.(activated, true);
+                      }}
+                      className="cursor-pointer rounded-lg px-3 py-1 text-[11px] font-semibold text-white transition-all hover:brightness-110"
+                      style={{ background: "#10b981" }}
+                    >
+                      Sí, confirmar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-1">
+                <p className="text-[10.5px] text-[var(--text-muted)]">
+                  Tu clave se guarda solo localmente. Si la borras, la IA se desactiva por completo.
+                </p>
+                {onOpenAiTutorial && (
+                  <button
+                    type="button"
+                    onClick={onOpenAiTutorial}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-[11px] font-medium text-[var(--accent)] hover:underline"
+                  >
+                    <HelpCircle className="h-3 w-3" />
+                    Ver guía de uso
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

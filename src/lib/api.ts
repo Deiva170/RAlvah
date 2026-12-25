@@ -7,6 +7,12 @@ export interface AppSettings {
   ocr_mode: "flash" | "precise";
   gpu_mode: "auto" | "gpu" | "cpu";
   book_view: boolean;
+  ai_enabled: boolean;
+  ai_provider: "gemini" | "openai" | "anthropic" | "custom";
+  ai_api_key: string;
+  ai_model: string;
+  ai_base_url: string;
+  ai_tutorial_seen: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -16,7 +22,50 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ocr_mode: "flash",
   gpu_mode: "auto",
   book_view: false,
+  ai_enabled: false,
+  ai_provider: "gemini",
+  ai_api_key: "",
+  ai_model: "gemini-2.5-flash",
+  ai_base_url: "",
+  ai_tutorial_seen: false,
 };
+
+export interface AiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AiDocContext {
+  path: string;
+  name: string;
+  kind: string;
+  page_count: number;
+  html?: string | null;
+  plain_text?: string | null;
+  sheets?: SheetData[] | null;
+  slides?: SlideData[] | null;
+}
+
+export interface AiToolEvent {
+  name: string;
+  summary: string;
+  ok: boolean;
+}
+
+export interface AiChatRequest {
+  messages: AiChatMessage[];
+  doc_context?: AiDocContext | null;
+}
+
+export interface AiChatResponse {
+  reply: string;
+  tool_events: AiToolEvent[];
+  updated_html?: string | null;
+  updated_sheets?: SheetData[] | null;
+  updated_slides?: SlideData[] | null;
+  open_file_path?: string | null;
+  did_save_doc: boolean;
+}
 
 export interface HardwareInfo {
   cpu_name: string;
@@ -39,8 +88,23 @@ export interface SlideData {
   body: string;
 }
 
+export interface PageLayoutMeta {
+  width_pt: number;
+  height_pt: number;
+  margin_top_pt: number;
+  margin_right_pt: number;
+  margin_bottom_pt: number;
+  margin_left_pt: number;
+}
+
 export type EditableDocument =
-  | { kind: "rich_text"; format: string; html: string; plain_text: string }
+  | {
+      kind: "rich_text";
+      format: string;
+      html: string;
+      plain_text: string;
+      page_meta?: PageLayoutMeta;
+    }
   | { kind: "spreadsheet"; format: string; sheets: SheetData[] }
   | { kind: "presentation"; format: string; slides: SlideData[] };
 
@@ -403,4 +467,8 @@ export function batchOcrFolder(
     mode,
     gpuMode,
   });
+}
+
+export function aiChatTurn(request: AiChatRequest): Promise<AiChatResponse> {
+  return invoke<AiChatResponse>("ai_chat_turn", { request });
 }

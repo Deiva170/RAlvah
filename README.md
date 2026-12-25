@@ -1,6 +1,6 @@
 # RAlvah
 
-**RAlvah v3.0.0** *(formerly AlvaPDF)* is a free, open-source, 100% offline Windows desktop studio for PDF processing, OCR, and direct document editing — completely rewritten in **Rust + Tauri v2** with a native Glass interface (*Obsidian Glass* dark & *Frosted Paper* light).
+**RAlvah v3.2.0** *(formerly AlvaPDF)* is a free, open-source, offline-first Windows desktop studio for PDF processing, OCR, high-fidelity document conversion, and direct editing — completely rewritten in **Rust + Tauri v2** with a native Glass interface (*Obsidian Glass* dark & *Frosted Paper* light) and an optional BYOK AI Assistant.
 
 Zero Python runtime, zero telemetry, zero subscriptions, and no file size limits.
 
@@ -15,7 +15,10 @@ Zero Python runtime, zero telemetry, zero subscriptions, and no file size limits
 | Core size & file count | `347.5 MiB` (`2,212` files) | **`86.8 MiB`** (`7` files) | **~4× leaner** |
 | Complete installer (OCR + LibreOffice) | — | **`~170 MiB`** (`zip` fast mode) | Upgrade-safe LibreOffice preservation |
 
-## Key Features in v3.0.0
+## Key Features in v3.2.0
+
+- **Optional BYOK AI Assistant (Zero Bloat):** Connect your own API Key (Gemini, OpenAI, Anthropic, or OpenAI-compatible local endpoints) with explicit green **`¿Confirmar?`** activation (clearing the key disables all AI UI instantly). Features a Chrome-search-inspired Home chat (stag logo glides top-right while the Clock History icon stays fixed top-left), a bottom-left launcher + mini-chat drawer when documents are open, built-in tutorial, and 26 live editing/PDF/OCR tools.
+- **High-Fidelity PDF → Document Conversion Engine:** Shared 4-stage Rust PDFium geometric engine (`pdf_layout.rs`) with CropBox normalization, multi-line tables (`grid`/`horizontal`/shaded/borderless), `colspan`/`rowspan`, callout boxes, 2-column layouts, inline blank-line recovery, vector diagram rasterization, styled XLSX, and visual PPTX reconstruction.
 
 - **Native Glass UI (Windows 11):** Frameless window with native *Mica/Acrylic* vibrancy, unified drag-region title bar, custom glass window controls, *Obsidian Glass* dark & *Frosted Paper* light themes, fast ~80 ms frosted tooltips, bespoke SVG icons, and glass-themed stag brand assets.
 - **Continuous PDF Viewer & Smart Book Mode:** Smooth vertical scrolling with `IntersectionObserver` page tracking, local `pdfjs-dist` worker over native Rust IPC (`read_file_bytes`), and 2-page Book Mode with automatic zoom (`105% ↔ 150%`).
@@ -64,9 +67,9 @@ To stage the installer payload (`RAlvah.exe`, `DirectML.dll`, `pdfium.dll`, `res
 
 ## Roadmap
 
-1. **v3.1.0 — High-Fidelity PDF → Document Conversion Engine:** Major overhaul of the PDF-to-DOCX/ODT/HTML layout, table, typography, and visual fidelity pipeline.
-2. **v3.2.0 — Optional AI Assistant (BYOK — API Key):** Zero-bloat client (~1–2 MB) allowing users to connect their own API key (Gemini, OpenAI, Anthropic, OpenRouter, or local Ollama/LM Studio) to operate all RAlvah tools via structured *Function Calling*. 100% optional and offline by default.
-3. **v4.0.0 — `ralvah-headless` (AI-First Server Edition):** Cargo Workspace split exposing a zero-GUI Rust binary (**MCP server**, **REST API + OpenAPI**, and **JSON CLI**) ready for Docker, VPS, and office automation servers.
+1. **v3.1.0 — High-Fidelity PDF → Document Conversion Engine:** ✅ *Completed* — Unified 4-stage PDFium geometric pipeline for `.docx`, `.odt`, `.html`, `.xlsx`, and `.pptx`.
+2. **v3.2.0 — Optional AI Assistant (BYOK — API Key):** ✅ *Completed* — Lightweight Rust HTTP client (`reqwest` + `rustls`), explicit `¿Confirmar?` activation, animated Glass chat, mini-chat drawer, tutorial, and 26 live tools.
+3. **v4.0.0 — `ralvah-headless` (AI-First Server Edition):** *Planned* — Cargo Workspace split exposing a zero-GUI Rust binary (**MCP server**, **REST API + OpenAPI**, and **JSON CLI**) ready for Docker, VPS, and office automation servers.
 
 ## License
 

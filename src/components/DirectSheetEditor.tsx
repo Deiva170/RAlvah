@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { Extension, Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
@@ -103,6 +104,35 @@ const FontSize = TextStyle.extend({
   },
 });
 
+const StyledTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      borderStyle: {
+        default: "grid",
+        parseHTML: (element) => element.getAttribute("data-border-style") || "grid",
+        renderHTML: (attributes) => ({
+          "data-border-style": attributes.borderStyle || "grid",
+        }),
+      },
+      borderColor: {
+        default: "#CBD5E1",
+        parseHTML: (element) =>
+          element.getAttribute("data-border-color") ||
+          element.style.getPropertyValue("--tbl-border") ||
+          "#CBD5E1",
+        renderHTML: (attributes) => {
+          const color = attributes.borderColor || "#CBD5E1";
+          return {
+            "data-border-color": color,
+            style: `--tbl-border: ${color};`,
+          };
+        },
+      },
+    };
+  },
+});
+
 const StyledTableCell = TableCell.extend({
   addAttributes() {
     return {
@@ -118,6 +148,25 @@ const StyledTableCell = TableCell.extend({
             ? { colspan: attributes.colspan }
             : {},
       },
+      rowspan: {
+        default: 1,
+        parseHTML: (element) => {
+          const val = element.getAttribute("rowspan");
+          return val ? parseInt(val, 10) || 1 : 1;
+        },
+        renderHTML: (attributes) =>
+          attributes.rowspan && attributes.rowspan > 1
+            ? { rowspan: attributes.rowspan }
+            : {},
+      },
+      width: {
+        default: null,
+        parseHTML: (element) => element.style.width || element.getAttribute("width") || null,
+        renderHTML: (attributes) => {
+          if (!attributes.width) return {};
+          return { style: `width: ${attributes.width}` };
+        },
+      },
       backgroundColor: {
         default: null,
         parseHTML: (element) =>
@@ -127,6 +176,22 @@ const StyledTableCell = TableCell.extend({
         renderHTML: (attributes) => {
           if (!attributes.backgroundColor) return {};
           return { style: `background-color: ${attributes.backgroundColor}` };
+        },
+      },
+      textAlign: {
+        default: null,
+        parseHTML: (element) => element.style.textAlign || null,
+        renderHTML: (attributes) => {
+          if (!attributes.textAlign) return {};
+          return { style: `text-align: ${attributes.textAlign}` };
+        },
+      },
+      verticalAlign: {
+        default: null,
+        parseHTML: (element) => element.style.verticalAlign || null,
+        renderHTML: (attributes) => {
+          if (!attributes.verticalAlign) return {};
+          return { style: `vertical-align: ${attributes.verticalAlign}` };
         },
       },
     };
@@ -148,6 +213,25 @@ const StyledTableHeader = TableHeader.extend({
             ? { colspan: attributes.colspan }
             : {},
       },
+      rowspan: {
+        default: 1,
+        parseHTML: (element) => {
+          const val = element.getAttribute("rowspan");
+          return val ? parseInt(val, 10) || 1 : 1;
+        },
+        renderHTML: (attributes) =>
+          attributes.rowspan && attributes.rowspan > 1
+            ? { rowspan: attributes.rowspan }
+            : {},
+      },
+      width: {
+        default: null,
+        parseHTML: (element) => element.style.width || element.getAttribute("width") || null,
+        renderHTML: (attributes) => {
+          if (!attributes.width) return {};
+          return { style: `width: ${attributes.width}` };
+        },
+      },
       backgroundColor: {
         default: null,
         parseHTML: (element) =>
@@ -159,7 +243,126 @@ const StyledTableHeader = TableHeader.extend({
           return { style: `background-color: ${attributes.backgroundColor}` };
         },
       },
+      textAlign: {
+        default: null,
+        parseHTML: (element) => element.style.textAlign || null,
+        renderHTML: (attributes) => {
+          if (!attributes.textAlign) return {};
+          return { style: `text-align: ${attributes.textAlign}` };
+        },
+      },
     };
+  },
+});
+
+const BlockStyleExtension = Extension.create({
+  name: "blockStyle",
+  addGlobalAttributes() {
+    return [
+      {
+        types: ["paragraph", "heading"],
+        attributes: {
+          marginLeft: {
+            default: null,
+            parseHTML: (el) => el.style.marginLeft || null,
+            renderHTML: (attrs) =>
+              attrs.marginLeft ? { style: `margin-left: ${attrs.marginLeft}` } : {},
+          },
+          marginTop: {
+            default: null,
+            parseHTML: (el) => el.style.marginTop || null,
+            renderHTML: (attrs) =>
+              attrs.marginTop ? { style: `margin-top: ${attrs.marginTop}` } : {},
+          },
+          marginBottom: {
+            default: null,
+            parseHTML: (el) => el.style.marginBottom || null,
+            renderHTML: (attrs) =>
+              attrs.marginBottom ? { style: `margin-bottom: ${attrs.marginBottom}` } : {},
+          },
+          lineHeight: {
+            default: null,
+            parseHTML: (el) => el.style.lineHeight || null,
+            renderHTML: (attrs) =>
+              attrs.lineHeight ? { style: `line-height: ${attrs.lineHeight}` } : {},
+          },
+          backgroundColor: {
+            default: null,
+            parseHTML: (el) => el.style.backgroundColor || null,
+            renderHTML: (attrs) =>
+              attrs.backgroundColor
+                ? { style: `background-color: ${attrs.backgroundColor}` }
+                : {},
+          },
+        },
+      },
+    ];
+  },
+});
+
+const StyledImage = Image.extend({
+  draggable: true,
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("width") || el.style.width || null,
+        renderHTML: (attrs) =>
+          attrs.width ? { style: `width: ${attrs.width}; max-width: 100%; height: auto;` } : {},
+      },
+      dataPdfWPt: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-pdf-w-pt") || null,
+        renderHTML: (attrs) =>
+          attrs.dataPdfWPt ? { "data-pdf-w-pt": attrs.dataPdfWPt } : {},
+      },
+      dataPdfHPt: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-pdf-h-pt") || null,
+        renderHTML: (attrs) =>
+          attrs.dataPdfHPt ? { "data-pdf-h-pt": attrs.dataPdfHPt } : {},
+      },
+    };
+  },
+});
+
+const CalloutBox = Node.create({
+  name: "calloutBox",
+  group: "block",
+  content: "block+",
+  defining: true,
+  addAttributes() {
+    return {
+      backgroundColor: {
+        default: "#EFF6FF",
+        parseHTML: (el) => el.style.backgroundColor || "#EFF6FF",
+      },
+      border: {
+        default: "1pt solid #93C5FD",
+        parseHTML: (el) => el.style.border || "none",
+      },
+      padding: {
+        default: "8pt 12pt",
+        parseHTML: (el) => el.style.padding || "8pt 12pt",
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'div[data-callout="true"]' }];
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const styles = [
+      `background-color: ${node.attrs.backgroundColor || "transparent"}`,
+      `border: ${node.attrs.border || "none"}`,
+      `padding: ${node.attrs.padding || "8pt 12pt"}`,
+      "border-radius: 4pt",
+    ].join("; ");
+    return [
+      "div",
+      mergeAttributes(HTMLAttributes, { "data-callout": "true", style: styles }),
+      0,
+    ];
   },
 });
 
@@ -229,6 +432,14 @@ function imageMimeFromPath(filePath: string): string {
   }
 }
 
+export interface DirectSheetEditorHandle {
+  getSnapshot: () => EditableDocument | null;
+  applyRichTextHtml: (html: string) => void;
+  applySheets: (sheets: SheetData[]) => void;
+  applySlides: (slides: SlideData[]) => void;
+  markSaved: () => void;
+}
+
 interface DirectSheetEditorProps {
   path: string;
   onDirtyChange?: (dirty: boolean) => void;
@@ -237,13 +448,13 @@ interface DirectSheetEditorProps {
   onToast: (type: "success" | "error" | "info", message: string) => void;
 }
 
-export default function DirectSheetEditor({
+const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorProps>(function DirectSheetEditor({
   path,
   onDirtyChange,
   onDocumentSaved,
   onExportedPdf,
   onToast,
-}: DirectSheetEditorProps) {
+}, ref) {
   const [doc, setDoc] = useState<EditableDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -269,6 +480,7 @@ export default function DirectSheetEditor({
   // Keep latest doc in ref for Ctrl+S shortcut
   const docRef = useRef<EditableDocument | null>(null);
   const dirtyRef = useRef(false);
+  const sheetScrollRef = useRef<HTMLDivElement | null>(null);
 
   const markDirty = useCallback(
     (next: boolean) => {
@@ -294,13 +506,15 @@ export default function DirectSheetEditor({
       Highlight.configure({
         multicolor: true,
       }),
-      Image.configure({
+      StyledImage.configure({
         allowBase64: true,
       }),
+      BlockStyleExtension,
+      CalloutBox,
       TextAlign.configure({
         types: ["heading", "paragraph"],
       }),
-      Table.configure({
+      StyledTable.configure({
         resizable: true,
       }),
       TableRow,
@@ -384,6 +598,51 @@ export default function DirectSheetEditor({
     }
     return current;
   }, [editor]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      getSnapshot: () => buildCurrentDoc(),
+      applyRichTextHtml: (html: string) => {
+        const current = docRef.current;
+        if (!current || current.kind !== "rich_text") return;
+        if (editor) {
+          editor.commands.setContent(html || "<p></p>", true);
+          const updated: EditableDocument = {
+            ...current,
+            html: editor.getHTML(),
+            plain_text: editor.getText(),
+          };
+          docRef.current = updated;
+          setDoc(updated);
+          markDirty(true);
+        } else {
+          const updated: EditableDocument = { ...current, html };
+          docRef.current = updated;
+          setDoc(updated);
+          markDirty(true);
+        }
+      },
+      applySheets: (sheets: SheetData[]) => {
+        const current = docRef.current;
+        if (!current || current.kind !== "spreadsheet") return;
+        const updated: EditableDocument = { ...current, sheets };
+        docRef.current = updated;
+        setDoc(updated);
+        markDirty(true);
+      },
+      applySlides: (slides: SlideData[]) => {
+        const current = docRef.current;
+        if (!current || current.kind !== "presentation") return;
+        const updated: EditableDocument = { ...current, slides };
+        docRef.current = updated;
+        setDoc(updated);
+        markDirty(true);
+      },
+      markSaved: () => markDirty(false),
+    }),
+    [buildCurrentDoc, editor, markDirty]
+  );
 
   const handleSave = useCallback(
     async (targetPath?: string) => {
@@ -482,6 +741,118 @@ export default function DirectSheetEditor({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSave]);
+
+  // Smooth edge auto-scroll when dragging images (or selections) near top/bottom of the paper viewport
+  useEffect(() => {
+    const EDGE_PX = 110;
+    const MAX_SPEED_PX = 20;
+    let rafId: number | null = null;
+    let active = false;
+    let pointerDrag = false;
+    let lastClientY: number | null = null;
+
+    const stop = () => {
+      active = false;
+      pointerDrag = false;
+      lastClientY = null;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+
+    const tick = () => {
+      if (!active || lastClientY === null) {
+        rafId = null;
+        return;
+      }
+      const el = sheetScrollRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const y = lastClientY;
+        let delta = 0;
+        if (y > rect.bottom - EDGE_PX) {
+          const strength = Math.min(1.5, Math.max(0, (y - (rect.bottom - EDGE_PX)) / EDGE_PX));
+          delta = strength * MAX_SPEED_PX;
+        } else if (y < rect.top + EDGE_PX) {
+          const strength = Math.min(1.5, Math.max(0, (rect.top + EDGE_PX - y) / EDGE_PX));
+          delta = -strength * MAX_SPEED_PX;
+        }
+        if (Math.abs(delta) > 0.25) {
+          el.scrollTop += delta;
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const ensureLoop = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const onDragStart = (e: DragEvent) => {
+      const target = e.target as HTMLElement | null;
+      const el = sheetScrollRef.current;
+      if (!el || (target && !el.contains(target))) return;
+      active = true;
+      lastClientY = e.clientY;
+      ensureLoop();
+    };
+
+    const onDragOver = (e: DragEvent) => {
+      if (!active && !e.dataTransfer?.types?.length) return;
+      const el = sheetScrollRef.current;
+      if (!el) return;
+      // Passive observation only: do NOT call e.preventDefault() so ProseMirror keeps its drop cursor!
+      if (!active) {
+        active = true;
+      }
+      lastClientY = e.clientY;
+      ensureLoop();
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      const el = sheetScrollRef.current;
+      if (!el || !target) return;
+      if (target.tagName === "IMG" && el.contains(target)) {
+        pointerDrag = true;
+        active = true;
+        lastClientY = e.clientY;
+        ensureLoop();
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!pointerDrag) return;
+      lastClientY = e.clientY;
+      ensureLoop();
+    };
+
+    window.addEventListener("dragstart", onDragStart, true);
+    window.addEventListener("dragover", onDragOver, true);
+    window.addEventListener("dragend", stop, true);
+    window.addEventListener("drop", stop, true);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointermove", onPointerMove, true);
+    window.addEventListener("pointerup", stop, true);
+    window.addEventListener("pointercancel", stop, true);
+    window.addEventListener("blur", stop);
+
+    return () => {
+      stop();
+      window.removeEventListener("dragstart", onDragStart, true);
+      window.removeEventListener("dragover", onDragOver, true);
+      window.removeEventListener("dragend", stop, true);
+      window.removeEventListener("drop", stop, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointermove", onPointerMove, true);
+      window.removeEventListener("pointerup", stop, true);
+      window.removeEventListener("pointercancel", stop, true);
+      window.removeEventListener("blur", stop);
+    };
+  }, []);
 
   // Spreadsheet mutation helpers
   const activeSheet: SheetData | null = useMemo(() => {
@@ -1007,10 +1378,26 @@ export default function DirectSheetEditor({
           {fileActions}
         </div>
 
-        {/* Visual A4 Paper Sheet */}
-        <div className="glass-scrollbar flex-1 overflow-y-auto px-6 py-8">
+        {/* Visual A4 Paper Sheet (dynamically mirrors source PDF dimensions & margins) */}
+        <div
+          ref={sheetScrollRef}
+          className="glass-scrollbar flex-1 overflow-y-auto px-6 py-8"
+        >
           <div className="mx-auto flex justify-center">
-            <div className="ralvah-paper-sheet">
+            <div
+              className="ralvah-paper-sheet"
+              style={
+                doc.page_meta
+                  ? {
+                      maxWidth: `${Math.min(1120, Math.max(620, Math.round((doc.page_meta.width_pt * 96) / 72)))}px`,
+                      paddingTop: `${Math.min(96, Math.max(28, Math.round((doc.page_meta.margin_top_pt * 96) / 72)))}px`,
+                      paddingRight: `${Math.min(96, Math.max(28, Math.round((doc.page_meta.margin_right_pt * 96) / 72)))}px`,
+                      paddingBottom: `${Math.min(96, Math.max(28, Math.round((doc.page_meta.margin_bottom_pt * 96) / 72)))}px`,
+                      paddingLeft: `${Math.min(96, Math.max(28, Math.round((doc.page_meta.margin_left_pt * 96) / 72)))}px`,
+                    }
+                  : undefined
+              }
+            >
               <EditorContent editor={editor} />
             </div>
           </div>
@@ -1257,4 +1644,6 @@ export default function DirectSheetEditor({
       </div>
     </div>
   );
-}
+});
+
+export default DirectSheetEditor;

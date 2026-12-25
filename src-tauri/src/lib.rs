@@ -1,8 +1,10 @@
+pub mod ai;
 pub mod commands;
 pub mod config;
 pub mod hardware;
 pub mod ocr;
 pub mod office;
+pub mod pdf_layout;
 pub mod pdf_ops;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -64,6 +66,7 @@ pub fn run() {
             commands::run_ocr,
             commands::save_searchable_pdf,
             commands::batch_ocr_folder,
+            commands::ai_chat_turn,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RAlvah");

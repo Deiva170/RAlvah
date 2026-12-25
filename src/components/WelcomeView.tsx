@@ -20,11 +20,25 @@ import {
 } from "lucide-react";
 import { t } from "../i18n";
 import { getBaseName, getFileExtension, type ToolId } from "../lib/types";
+import AiChatPanel, { type AiChatSession } from "./AiChatPanel";
 
 interface WelcomeViewProps {
   theme: "dark" | "light";
   recentFiles: string[];
   isDragOver: boolean;
+  aiEnabled: boolean;
+  aiHomeOpen: boolean;
+  aiProviderLabel: string;
+  aiModelName: string;
+  aiSessions: AiChatSession[];
+  aiActiveSession: AiChatSession | null;
+  aiSending: boolean;
+  onToggleAiHome: () => void;
+  onOpenAiTutorial: () => void;
+  onAiSend: (text: string) => void;
+  onAiNewSession: () => void;
+  onAiSelectSession: (id: string) => void;
+  onAiDeleteSession: (id: string) => void;
   onOpenFiles: () => void;
   onProcessFolder: () => void;
   onOpenRecent: (path: string) => void;
@@ -162,6 +176,19 @@ export default function WelcomeView({
   theme,
   recentFiles,
   isDragOver,
+  aiEnabled,
+  aiHomeOpen,
+  aiProviderLabel,
+  aiModelName,
+  aiSessions,
+  aiActiveSession,
+  aiSending,
+  onToggleAiHome,
+  onOpenAiTutorial,
+  onAiSend,
+  onAiNewSession,
+  onAiSelectSession,
+  onAiDeleteSession,
   onOpenFiles,
   onProcessFolder,
   onOpenRecent,
@@ -171,10 +198,11 @@ export default function WelcomeView({
 }: WelcomeViewProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const logoSrc = theme === "dark" ? "/assets/logo_dark.png" : "/assets/logo_light.png";
+  const showAiChat = aiEnabled && aiHomeOpen;
 
   return (
     <div className="relative flex h-full w-full overflow-hidden">
-      {/* Floating Clock toggle button when History sidebar is hidden */}
+      {/* Floating Clock toggle button ALWAYS fixed top-left when History sidebar is hidden */}
       {!historyOpen && (
         <button
           type="button"
@@ -182,9 +210,32 @@ export default function WelcomeView({
           data-tip="Mostrar historial"
           data-tip-side="right"
           aria-label="Mostrar historial"
-          className="glass-panel glass-icon-btn absolute left-3.5 top-3.5 z-20 h-9 w-9 rounded-xl text-[var(--accent)] hover:border-[var(--glass-border-strong)]"
+          className="glass-panel glass-icon-btn absolute left-3.5 top-3.5 z-30 h-9 w-9 rounded-xl text-[var(--accent)] hover:border-[var(--glass-border-strong)]"
         >
           <Clock className="h-4 w-4" />
+        </button>
+      )}
+
+      {/* Smoothly docked Stag button in TOP-RIGHT when full-canvas AI Chat is open */}
+      {aiEnabled && (
+        <button
+          type="button"
+          onClick={onToggleAiHome}
+          data-tip="Volver al inicio"
+          data-tip-side="left"
+          aria-label="Volver al inicio"
+          className={`ai-stag-btn glass-panel absolute right-4 top-3.5 z-30 flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-500/40 shadow-[var(--shadow-glass)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            showAiChat
+              ? "translate-y-0 scale-100 opacity-100"
+              : "pointer-events-none -translate-y-2 scale-75 opacity-0"
+          }`}
+        >
+          <img
+            src={logoSrc}
+            alt="Volver al inicio"
+            className="h-7 w-7 object-contain"
+            draggable={false}
+          />
         </button>
       )}
 
@@ -300,27 +351,59 @@ export default function WelcomeView({
         </aside>
       )}
 
-      {/* Center/Right Main Hero & Quick Actions */}
-      <div className="glass-scrollbar flex h-full flex-1 flex-col items-center overflow-y-auto px-6 py-8 md:py-10">
-        <div className="animate-glass-in flex w-full max-w-[860px] flex-col items-center gap-7">
-          {/* Hero */}
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div className="relative flex h-20 w-20 items-center justify-center rounded-3xl border border-[var(--glass-border-strong)] bg-[var(--glass-elevated)] shadow-[var(--shadow-glass)]">
-              <img
-                src={logoSrc}
-                alt="RAlvah"
-                className="h-16 w-16 object-contain"
-                draggable={false}
-              />
-            </div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-                RAlvah
-              </h1>
-              <span className="glass-pill text-[11px] font-semibold text-[var(--accent)]">
-                v3.0.0
-              </span>
-            </div>
+      {/* Center/Right Main Canvas: smoothly switches between Hero and Chrome-style AI Chat */}
+      <div className="relative h-full min-w-0 flex-1 overflow-hidden">
+        {/* Normal Home Hero */}
+        <div
+          className={`glass-scrollbar absolute inset-0 flex flex-col items-center overflow-y-auto px-6 py-8 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:py-10 ${
+            showAiChat
+              ? "pointer-events-none translate-y-3 scale-[0.97] opacity-0"
+              : "translate-y-0 scale-100 opacity-100"
+          }`}
+        >
+          <div className="animate-glass-in flex w-full max-w-[860px] flex-col items-center gap-7">
+            {/* Hero */}
+            <div className="flex flex-col items-center gap-3 text-center">
+              {aiEnabled ? (
+                <button
+                  type="button"
+                  onClick={onToggleAiHome}
+                  data-tip="Abrir Asistente IA"
+                  data-tip-side="right"
+                  aria-label="Abrir Asistente IA"
+                  className="ai-stag-btn relative flex h-20 w-20 cursor-pointer items-center justify-center rounded-3xl border border-emerald-500/45 bg-[var(--glass-elevated)] shadow-[var(--shadow-glass)] transition-all duration-300 hover:scale-105 hover:border-emerald-400"
+                >
+                  <img
+                    src={logoSrc}
+                    alt="RAlvah IA"
+                    className="h-16 w-16 object-contain"
+                    draggable={false}
+                  />
+                  <span
+                    className="absolute -bottom-1.5 -right-1.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide text-white shadow-sm"
+                    style={{ background: "#10b981" }}
+                  >
+                    IA
+                  </span>
+                </button>
+              ) : (
+                <div className="relative flex h-20 w-20 items-center justify-center rounded-3xl border border-[var(--glass-border-strong)] bg-[var(--glass-elevated)] shadow-[var(--shadow-glass)]">
+                  <img
+                    src={logoSrc}
+                    alt="RAlvah"
+                    className="h-16 w-16 object-contain"
+                    draggable={false}
+                  />
+                </div>
+              )}
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-3xl font-bold tracking-tight text-[var(--text-primary)]">
+                  RAlvah
+                </h1>
+                <span className="glass-pill text-[11px] font-semibold text-[var(--accent)]">
+                  v3.2.0
+                </span>
+              </div>
             <p className="max-w-lg text-sm text-[var(--text-secondary)]">
               {safeT(
                 "header_subtitle",
@@ -417,7 +500,28 @@ export default function WelcomeView({
               })}
             </div>
           </div>
+          </div>
         </div>
+
+        {/* Full-canvas Chrome AI Search Chat Overlay */}
+        {showAiChat && (
+          <div className="absolute inset-0 z-10">
+            <AiChatPanel
+              mode="full"
+              theme={theme}
+              providerLabel={aiProviderLabel}
+              modelName={aiModelName}
+              sessions={aiSessions}
+              activeSession={aiActiveSession}
+              sending={aiSending}
+              onSend={onAiSend}
+              onNewSession={onAiNewSession}
+              onSelectSession={onAiSelectSession}
+              onDeleteSession={onAiDeleteSession}
+              onOpenTutorial={onOpenAiTutorial}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

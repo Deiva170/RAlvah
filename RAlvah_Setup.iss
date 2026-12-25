@@ -1,5 +1,5 @@
 #define MyAppName "RAlvah"
-#define MyAppVersion "3.0.0"
+#define MyAppVersion "3.2.0"
 #define MyAppPublisher "RAlvah Open Source"
 #define MyAppExeName "RAlvah.exe"
 
@@ -48,6 +48,8 @@ begin
   Result := not (
     FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\soffice.exe')) and
     FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\sal3.dll')) and
-    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\mergedlo.dll'))
+    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\mergedlo.dll')) and
+    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\icudt78.dll')) and
+    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\unopkg.exe'))
   );
 end;

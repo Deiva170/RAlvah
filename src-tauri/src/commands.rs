@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use crate::ai;
 use crate::config::{self, AppSettings};
 use crate::hardware::{self, HardwareInfo};
 use crate::ocr::{self, OcrResult};
@@ -409,4 +410,9 @@ pub async fn batch_ocr_folder(
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn ai_chat_turn(request: ai::AiChatRequest) -> Result<ai::AiChatResponse, String> {
+    ai::run_ai_chat_turn(request).await
 }

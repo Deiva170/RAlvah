@@ -2,6 +2,22 @@
 
 All notable changes to **RAlvah** *(formerly AlvaPDF)* are documented in this file.
 
+## [3.2.0] - 2026-12-25
+
+### Added & Improved
+- **Optional BYOK AI Assistant (`src-tauri/src/ai.rs` + Glass UI):**
+  - Lightweight native Rust HTTP client (`reqwest` + `rustls`, ~3.2 MiB binary delta, zero bundled LLM weights) supporting **Google Gemini**, **OpenAI**, **Anthropic Claude**, and **Custom OpenAI-Compatible** endpoints.
+  - Explicit manual activation flow in **Settings**: entering an API Key reveals a green **`¿Confirmar?`** button requiring **`Sí, confirmar`** before enabling any AI UI; clearing the key immediately disables and closes all AI interfaces (enforced in both UI and `config.rs`).
+  - Smooth Glass UI transitions: clicking the center stag emblem on Home glides it to the top-right and opens a Chrome-AI-search-style chat (Clock History icon stays fixed top-left); opening any document moves the stag launcher to the bottom-left with a collapsible left mini-chat drawer and persistent session history.
+  - Built-in onboarding tutorial modal (`AiTutorialModal`) shown on first activation and accessible anytime via `?` / `Ver guía de uso`.
+  - Embedded system prompt + **26 tools**: 12 fine-grained live document editing tools (`doc_get_content`, HTML-safe `doc_replace_text` / `doc_delete_text`, `doc_insert_paragraph`, `doc_insert_callout_box`, `doc_insert_table`, `doc_insert_image`, `doc_delete_element`, `doc_set_html`, `doc_edit_spreadsheet`, `doc_edit_presentation`, `doc_save`) plus 14 PDF, OCR, and conversion tools.
+- **High-Fidelity PDF → Document Conversion Engine (`src-tauri/src/pdf_layout.rs` + `src-tauri/src/office.rs`):**
+  - 4-stage PDFium geometric pipeline: recursive `XObjectForm` path & char-level extraction, CropBox origin normalization (filtering out-of-page bleed/crop marks), priority table detection (`grid`, `horizontal`, shaded, borderless) with `colspan`/`rowspan`, `div[data-callout="true"]` boxes, 2-column prose layouts, inline fill-in-the-blank recovery, lists, headings, exact margins, and 200 DPI vector cluster rasterization with edge clamping to protect neighboring text/pills.
+  - Fixed `0.5pt` border parsing bug in `office.rs` and tightened callout paragraph spacing so full worksheets stay on one page.
+  - Styled XLSX export (`rust_xlsxwriter::Format`) and visual PPTX slide reconstruction (`p:sp` + `p:pic`).
+- **Editor UX:** Smooth `requestAnimationFrame` edge auto-scrolling when dragging images toward the top/bottom of document sheets.
+- **Packaging & Verification:** Hardened `ShouldCopyLibreOffice` in `RAlvah_Setup.iss` (`icudt78.dll`, `unopkg.exe`), `cargo test --lib` passing **`29/29`** tests (0 warnings).
+
 ## [3.0.0] - 2026-12-25
 
 ### Changed & Added (Complete Rust + Tauri v2 Rewrite — **RAlvah**)
