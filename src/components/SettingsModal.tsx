@@ -33,7 +33,7 @@ interface SettingsModalProps {
 }
 
 const PROVIDER_DEFAULTS: Record<AppSettings["ai_provider"], string> = {
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.5-flash-lite",
   openai: "gpt-4o-mini",
   anthropic: "claude-3-5-sonnet-latest",
   custom: "llama3.2",

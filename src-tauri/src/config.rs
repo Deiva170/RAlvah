@@ -35,7 +35,7 @@ impl Default for AppSettings {
             ai_enabled: false,
             ai_provider: "gemini".to_string(),
             ai_api_key: String::new(),
-            ai_model: "gemini-2.5-flash".to_string(),
+            ai_model: "gemini-3.5-flash-lite".to_string(),
             ai_base_url: String::new(),
             ai_tutorial_seen: false,
         }

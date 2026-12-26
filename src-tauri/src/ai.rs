@@ -223,7 +223,7 @@ fn default_model_if_empty(provider: &str, model: &str) -> String {
         return trimmed.to_string();
     }
     match provider {
-        "gemini" => "gemini-2.5-flash".to_string(),
+        "gemini" => "gemini-3.5-flash-lite".to_string(),
         "anthropic" => "claude-3-5-sonnet-latest".to_string(),
         "custom" => "llama3.2".to_string(),
         _ => "gpt-4o-mini".to_string(),
@@ -1561,7 +1561,7 @@ async fn run_gemini_loop(
     state: &mut WorkingState,
 ) -> Result<String, String> {
     let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     );
     let decls: Vec<Value> = tools
         .iter()
@@ -1593,6 +1593,7 @@ async fn run_gemini_loop(
         });
         let resp = client
             .post(&url)
+            .header("x-goog-api-key", api_key)
             .json(&body)
             .send()
             .await
@@ -1834,5 +1835,659 @@ mod tests {
         let res = rt.block_on(run_ai_chat_turn_with_settings(req, &settings));
         assert!(res.is_err());
         assert!(res.unwrap_err().contains("Configuración"));
+    }
+
+    fn collect_type_strings(val: &Value, out: &mut Vec<String>) {
+        match val {
+            Value::Object(map) => {
+                for (k, v) in map {
+                    if k == "type" {
+                        if let Value::String(s) = v {
+                            out.push(s.clone());
+                        }
+                    } else {
+                        collect_type_strings(v, out);
+                    }
+                }
+            }
+            Value::Array(arr) => {
+                for item in arr {
+                    collect_type_strings(item, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn test_gemini_schema_uppercase_all_26_tools() {
+        let specs = build_tool_specs();
+        assert_eq!(specs.len(), 26, "expected exactly 26 tool specs");
+        let allowed = ["OBJECT", "STRING", "BOOLEAN", "INTEGER", "NUMBER", "ARRAY"];
+        for spec in &specs {
+            let gem = uppercase_gemini_schema_types(&spec.parameters);
+            let mut types = Vec::new();
+            collect_type_strings(&gem, &mut types);
+            assert!(!types.is_empty(), "tool {} has no schema types", spec.name);
+            for t in &types {
+                assert!(
+                    allowed.contains(&t.as_str()),
+                    "tool {} emitted invalid Gemini schema type '{}'",
+                    spec.name,
+                    t
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_http_agent_loop_multi_round_tool_calling() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
+        let port = listener.local_addr().unwrap().port();
+
+        let server = std::thread::spawn(move || {
+            for round in 0..2 {
+                let (mut stream, _) = listener.accept().expect("accept client");
+                let mut buf = vec![0u8; 65536];
+                let mut total = 0usize;
+                loop {
+                    let n = stream.read(&mut buf[total..]).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    total += n;
+                    let raw = String::from_utf8_lossy(&buf[..total]);
+                    if let Some(hdr_end) = raw.find("\r\n\r\n") {
+                        let cl = raw[..hdr_end]
+                            .lines()
+                            .find_map(|l| {
+                                let ll = l.to_lowercase();
+                                ll.strip_prefix("content-length:")
+                                    .and_then(|v| v.trim().parse::<usize>().ok())
+                            })
+                            .unwrap_or(0);
+                        if total >= hdr_end + 4 + cl {
+                            let body_str = &raw[hdr_end + 4..hdr_end + 4 + cl];
+                            let parsed: Value = serde_json::from_str(body_str).unwrap();
+                            if round == 0 {
+                                assert_eq!(
+                                    parsed["tools"].as_array().map(|a| a.len()),
+                                    Some(26),
+                                    "round 1 must advertise all 26 tools"
+                                );
+                            } else {
+                                let msgs = parsed["messages"].as_array().unwrap();
+                                let tool_msgs: Vec<&Value> = msgs
+                                    .iter()
+                                    .filter(|m| m["role"] == "tool")
+                                    .collect();
+                                assert_eq!(
+                                    tool_msgs.len(),
+                                    2,
+                                    "round 2 must receive 2 tool result messages"
+                                );
+                                for tm in tool_msgs {
+                                    let inner: Value =
+                                        serde_json::from_str(tm["content"].as_str().unwrap())
+                                            .unwrap();
+                                    assert_eq!(inner["ok"], true, "tool result must be ok: {inner}");
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                let resp_body = if round == 0 {
+                    json!({
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": null,
+                                "tool_calls": [
+                                    {
+                                        "id": "call_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "doc_replace_text",
+                                            "arguments": json!({ "find": "borrador", "replace": "final" }).to_string()
+                                        }
+                                    },
+                                    {
+                                        "id": "call_2",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "doc_insert_callout_box",
+                                            "arguments": json!({ "title": "Resumen", "body": "Documento verificado." }).to_string()
+                                        }
+                                    }
+                                ]
+                            }
+                        }]
+                    })
+                } else {
+                    json!({
+                        "choices": [{
+                            "message": {
+                                "role": "assistant",
+                                "content": "Cambios aplicados correctamente."
+                            }
+                        }]
+                    })
+                };
+                let body_bytes = resp_body.to_string();
+                let http_resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body_bytes.len(),
+                    body_bytes
+                );
+                let _ = stream.write_all(http_resp.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+
+        let settings = AppSettings {
+            ai_enabled: true,
+            ai_provider: "custom".to_string(),
+            ai_base_url: format!("http://127.0.0.1:{port}/v1"),
+            ai_api_key: "test-local-key".to_string(),
+            ai_model: "mock-model".to_string(),
+            ..Default::default()
+        };
+        let req = AiChatRequest {
+            messages: vec![AiChatMessage {
+                role: "user".to_string(),
+                content: "Actualiza el texto y agrega un recuadro".to_string(),
+            }],
+            doc_context: Some(AiDocContext {
+                path: "C:/tmp/mock.docx".to_string(),
+                name: "mock.docx".to_string(),
+                kind: "rich_text".to_string(),
+                page_count: 1,
+                html: Some("<p>Este es un borrador de prueba.</p>".to_string()),
+                plain_text: Some("Este es un borrador de prueba.".to_string()),
+                sheets: None,
+                slides: None,
+            }),
+        };
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let resp = rt
+            .block_on(run_ai_chat_turn_with_settings(req, &settings))
+            .expect("mock HTTP agent loop should succeed");
+        server.join().expect("mock server thread should finish cleanly");
+
+        assert_eq!(resp.reply, "Cambios aplicados correctamente.");
+        assert_eq!(resp.tool_events.len(), 2);
+        assert!(resp.tool_events.iter().all(|e| e.ok));
+        let html = resp.updated_html.expect("updated_html must be set");
+        assert!(html.contains("final de prueba"), "html missing replacement: {html}");
+        assert!(html.contains(r#"data-callout="true""#), "html missing callout: {html}");
+    }
+
+    #[test]
+    fn test_all_26_ai_tools_end_to_end() {
+        use crate::pdf_layout::test_helpers::build_benchmark2_invoice_pdf;
+        use uuid::Uuid;
+
+        let dir = std::env::temp_dir().join(format!("ralvah_ai_26_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let pdf_a = dir.join("pdf_a.pdf");
+        let pdf_b = dir.join("pdf_b.pdf");
+        build_benchmark2_invoice_pdf(&pdf_a);
+        fs::copy(&pdf_a, &pdf_b).unwrap();
+
+        // Generate a small PNG image for doc_insert_image and run_ocr
+        let img_path = dir.join("sample.png");
+        let mut img = image::RgbImage::from_pixel(240, 80, image::Rgb([255, 255, 255]));
+        for x in 20..220 {
+            for y in 25..55 {
+                if (x / 10) % 2 == 0 {
+                    img.put_pixel(x, y, image::Rgb([20, 40, 120]));
+                }
+            }
+        }
+        img.save(&img_path).unwrap();
+
+        // Generate a valid DOCX for office_to_pdf
+        let docx_path = dir.join("sample.docx");
+        let seed_doc = EditableDocument::RichText {
+            format: "docx".to_string(),
+            html: "<p>Documento inicial</p>".to_string(),
+            plain_text: "Documento inicial".to_string(),
+            page_meta: None,
+        };
+        office::save_editable_document(&docx_path.to_string_lossy(), &seed_doc).unwrap();
+
+        let settings = AppSettings::default();
+        let mut results: Vec<(String, bool, String)> = Vec::new();
+        let mut run_check = |st: &mut WorkingState, name: &str, args: Value| -> Value {
+            let out = execute_tool(name, &args, st);
+            let ok = out.get("ok").and_then(|v| v.as_bool()).unwrap_or(true)
+                && out.get("error").is_none();
+            let ev_summary = st
+                .tool_events
+                .last()
+                .map(|e| e.summary.clone())
+                .unwrap_or_default();
+            println!(
+                "[{}] #{:02} {:24} -> {}",
+                if ok { "PASS" } else { "FAIL" },
+                results.len() + 1,
+                name,
+                ev_summary
+            );
+            results.push((name.to_string(), ok, ev_summary));
+            out
+        };
+
+        // --- RichText state (10 tools) ---
+        let mut rt_state = WorkingState::from_request(
+            Some(AiDocContext {
+                path: docx_path.to_string_lossy().to_string(),
+                name: "sample.docx".to_string(),
+                kind: "rich_text".to_string(),
+                page_count: 1,
+                html: Some("<p>Hola palabra borrador inicial</p>".to_string()),
+                plain_text: Some("Hola palabra borrador inicial".to_string()),
+                sheets: None,
+                slides: None,
+            }),
+            &settings,
+        );
+        run_check(&mut rt_state, "doc_get_content", json!({ "max_chars": 5000 }));
+        run_check(
+            &mut rt_state,
+            "doc_replace_text",
+            json!({ "find": "borrador", "replace": "definitivo" }),
+        );
+        run_check(
+            &mut rt_state,
+            "doc_delete_text",
+            json!({ "target": "palabra " }),
+        );
+        run_check(
+            &mut rt_state,
+            "doc_insert_paragraph",
+            json!({ "text": "Subtítulo agregado", "tag": "h2", "bold": true }),
+        );
+        run_check(
+            &mut rt_state,
+            "doc_insert_callout_box",
+            json!({ "title": "Aviso", "body": "Caja creada por IA" }),
+        );
+        run_check(
+            &mut rt_state,
+            "doc_insert_table",
+            json!({ "headers": ["A", "B"], "rows": [["1", "2"]] }),
+        );
+        run_check(
+            &mut rt_state,
+            "doc_insert_image",
+            json!({ "image_path": img_path.to_string_lossy(), "width_pt": 180 }),
+        );
+        run_check(
+            &mut rt_state,
+            "doc_delete_element",
+            json!({ "element_type": "callout", "index": 0 }),
+        );
+        run_check(
+            &mut rt_state,
+            "doc_set_html",
+            json!({ "html": "<h1>Reemplazo</h1><p>Guardado desde IA.</p>" }),
+        );
+        let saved_docx = dir.join("saved_by_ai.docx");
+        run_check(
+            &mut rt_state,
+            "doc_save",
+            json!({ "output_path": saved_docx.to_string_lossy() }),
+        );
+        assert!(saved_docx.is_file(), "doc_save must write file to disk");
+
+        // --- Spreadsheet state (1 tool) ---
+        let mut sheet_state = WorkingState::from_request(
+            Some(AiDocContext {
+                path: dir.join("sheet.xlsx").to_string_lossy().to_string(),
+                name: "sheet.xlsx".to_string(),
+                kind: "spreadsheet".to_string(),
+                page_count: 1,
+                html: None,
+                plain_text: None,
+                sheets: Some(vec![SheetData {
+                    name: "Datos".to_string(),
+                    rows: vec![vec!["Item".to_string(), "Valor".to_string()]],
+                }]),
+                slides: None,
+            }),
+            &settings,
+        );
+        run_check(
+            &mut sheet_state,
+            "doc_edit_spreadsheet",
+            json!({ "sheet_index": 0, "append_row": ["PDF", "10"] }),
+        );
+        assert_eq!(sheet_state.sheets.as_ref().unwrap()[0].rows.len(), 2);
+
+        // --- Presentation state (1 tool) ---
+        let mut slide_state = WorkingState::from_request(
+            Some(AiDocContext {
+                path: dir.join("deck.pptx").to_string_lossy().to_string(),
+                name: "deck.pptx".to_string(),
+                kind: "presentation".to_string(),
+                page_count: 1,
+                html: None,
+                plain_text: None,
+                sheets: None,
+                slides: Some(vec![SlideData {
+                    index: 0,
+                    title: "Portada".to_string(),
+                    body: "Hola".to_string(),
+                }]),
+            }),
+            &settings,
+        );
+        run_check(
+            &mut slide_state,
+            "doc_edit_presentation",
+            json!({ "add_slide": true, "title": "Slide 2", "body": "Contenido" }),
+        );
+        assert_eq!(slide_state.slides.as_ref().unwrap().len(), 2);
+
+        // --- PDF / OCR / Office tools (14 tools) ---
+        let mut pdf_state = WorkingState::from_request(
+            Some(AiDocContext {
+                path: pdf_a.to_string_lossy().to_string(),
+                name: "pdf_a.pdf".to_string(),
+                kind: "pdf".to_string(),
+                page_count: 1,
+                html: None,
+                plain_text: None,
+                sheets: None,
+                slides: None,
+            }),
+            &settings,
+        );
+
+        run_check(&mut pdf_state, "pdf_info", json!({}));
+        let conv_docx = dir.join("conv.docx");
+        run_check(
+            &mut pdf_state,
+            "convert_pdf_for_edit",
+            json!({ "target_format": "docx", "output_path": conv_docx.to_string_lossy(), "open_in_editor": true }),
+        );
+        let office_pdf = dir.join("from_docx.pdf");
+        run_check(
+            &mut pdf_state,
+            "office_to_pdf",
+            json!({ "input_path": docx_path.to_string_lossy(), "output_path": office_pdf.to_string_lossy() }),
+        );
+        run_check(
+            &mut pdf_state,
+            "run_ocr",
+            json!({ "input_path": img_path.to_string_lossy(), "mode": "flash" }),
+        );
+        let merged = dir.join("merged.pdf");
+        run_check(
+            &mut pdf_state,
+            "merge_pdfs",
+            json!({ "paths": [pdf_a.to_string_lossy(), pdf_b.to_string_lossy()], "output_path": merged.to_string_lossy() }),
+        );
+        let split_dir = dir.join("split_out");
+        run_check(
+            &mut pdf_state,
+            "split_pdf",
+            json!({ "path": merged.to_string_lossy(), "output_dir": split_dir.to_string_lossy(), "mode": "all" }),
+        );
+        let rotated = dir.join("rotated.pdf");
+        run_check(
+            &mut pdf_state,
+            "rotate_pdf",
+            json!({ "output_path": rotated.to_string_lossy(), "angle": 90 }),
+        );
+        let compressed = dir.join("compressed.pdf");
+        run_check(
+            &mut pdf_state,
+            "compress_pdf",
+            json!({ "output_path": compressed.to_string_lossy(), "quality": 65 }),
+        );
+        let protected = dir.join("protected.pdf");
+        run_check(
+            &mut pdf_state,
+            "protect_pdf",
+            json!({ "output_path": protected.to_string_lossy(), "password": "secret" }),
+        );
+        let unlocked = dir.join("unlocked.pdf");
+        run_check(
+            &mut pdf_state,
+            "unlock_pdf",
+            json!({ "path": protected.to_string_lossy(), "output_path": unlocked.to_string_lossy(), "password": "secret" }),
+        );
+        let watermarked = dir.join("watermarked.pdf");
+        run_check(
+            &mut pdf_state,
+            "add_watermark",
+            json!({ "output_path": watermarked.to_string_lossy(), "text": "CONFIDENCIAL" }),
+        );
+        let numbered = dir.join("numbered.pdf");
+        run_check(
+            &mut pdf_state,
+            "add_page_numbers",
+            json!({ "output_path": numbered.to_string_lossy(), "position": "bottom-center", "start_number": 1 }),
+        );
+        let redacted = dir.join("redacted.pdf");
+        run_check(
+            &mut pdf_state,
+            "redact_pdf",
+            json!({ "output_path": redacted.to_string_lossy(), "terms": "INVOICE" }),
+        );
+        run_check(
+            &mut pdf_state,
+            "open_file_in_app",
+            json!({ "path": numbered.to_string_lossy() }),
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(results.len(), 26, "must test all 26 AI tools");
+        let failed: Vec<_> = results.iter().filter(|(_, ok, _)| !ok).collect();
+        assert!(
+            failed.is_empty(),
+            "Some AI tools failed: {:?}",
+            failed
+        );
+    }
+
+    #[test]
+    #[ignore]
+    fn live_gemini_api_e2e_audit() {
+        use crate::pdf_layout::test_helpers::build_benchmark2_invoice_pdf;
+        use std::time::Instant;
+        use uuid::Uuid;
+
+        let api_key = std::env::var("RALVAH_LIVE_GEMINI_KEY")
+            .expect("Set RALVAH_LIVE_GEMINI_KEY before running live test");
+        let model = std::env::var("RALVAH_LIVE_GEMINI_MODEL")
+            .unwrap_or_else(|_| "gemini-2.5-flash".to_string());
+
+        let settings = AppSettings {
+            ai_enabled: true,
+            ai_provider: "gemini".to_string(),
+            ai_api_key: api_key,
+            ai_model: model.clone(),
+            language: "es".to_string(),
+            ..Default::default()
+        };
+
+        let dir = std::env::temp_dir().join(format!("ralvah_live_gemini_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let img_path = dir.join("logo_test.png");
+        let mut img = image::RgbImage::from_pixel(180, 60, image::Rgb([240, 248, 255]));
+        for x in 10..170 {
+            for y in 15..45 {
+                if (x / 12) % 2 == 0 {
+                    img.put_pixel(x, y, image::Rgb([16, 185, 129]));
+                }
+            }
+        }
+        img.save(&img_path).unwrap();
+
+        let pdf_path = dir.join("invoice_live.pdf");
+        build_benchmark2_invoice_pdf(&pdf_path);
+        let wm_pdf = dir.join("invoice_wm.pdf");
+        let num_pdf = dir.join("invoice_num.pdf");
+        let conv_docx = dir.join("invoice_conv.docx");
+        let saved_docx = dir.join("edited_live.docx");
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let run_turn = |label: &str, prompt: String, ctx: Option<AiDocContext>| -> AiChatResponse {
+            let t0 = Instant::now();
+            let req = AiChatRequest {
+                messages: vec![AiChatMessage {
+                    role: "user".to_string(),
+                    content: prompt,
+                }],
+                doc_context: ctx,
+            };
+            let res = rt
+                .block_on(run_ai_chat_turn_with_settings(req, &settings))
+                .unwrap_or_else(|e| panic!("Turn '{label}' failed: {e}"));
+            let ms = t0.elapsed().as_millis();
+            println!("\n=== {label} ({ms} ms, model={model}) ===");
+            println!("TOOLS ({}):", res.tool_events.len());
+            for ev in &res.tool_events {
+                println!(
+                    "  [{}] {} -> {}",
+                    if ev.ok { "OK" } else { "ERR" },
+                    ev.name,
+                    ev.summary
+                );
+            }
+            let reply_preview: String = res.reply.chars().take(280).collect();
+            println!("REPLY: {reply_preview}");
+            res
+        };
+
+        // Turn 1: Home Chat (no document)
+        let r1 = run_turn(
+            "Turn 1 - Home Chat",
+            "Di en 2 líneas qué puedes hacer dentro de RAlvah.".to_string(),
+            None,
+        );
+        assert!(!r1.reply.trim().is_empty());
+
+        // Turn 2: RichText multi-tool edit
+        let r2 = run_turn(
+            "Turn 2 - RichText Edit (replace + delete + callout + table)",
+            "Haz exactamente estos 4 cambios en el documento abierto: (1) reemplaza la palabra 'borrador' por 'final', (2) elimina la palabra 'OBSOLETO ', (3) inserta un recuadro con título 'Nota' y cuerpo 'Revisado por Gemini', y (4) inserta una tabla con encabezados ['Campo','Estado'] y fila ['Total','Aprobado'].".to_string(),
+            Some(AiDocContext {
+                path: saved_docx.to_string_lossy().to_string(),
+                name: "edited_live.docx".to_string(),
+                kind: "rich_text".to_string(),
+                page_count: 1,
+                html: Some("<p>OBSOLETO Este es un borrador de contrato.</p>".to_string()),
+                plain_text: Some("OBSOLETO Este es un borrador de contrato.".to_string()),
+                sheets: None,
+                slides: None,
+            }),
+        );
+        let h2 = r2.updated_html.as_deref().unwrap_or("");
+        assert!(h2.contains("final"), "Turn 2 missing replacement: {h2}");
+        assert!(h2.contains(r#"data-callout="true""#), "Turn 2 missing callout: {h2}");
+        assert!(h2.contains("<table"), "Turn 2 missing table: {h2}");
+
+        // Turn 3: Insert image + save DOCX to disk
+        let r3 = run_turn(
+            "Turn 3 - Insert Image & Save DOCX",
+            format!(
+                "Inserta la imagen '{}' con ancho 160 pt y luego guarda el documento en '{}'.",
+                img_path.to_string_lossy(),
+                saved_docx.to_string_lossy()
+            ),
+            Some(AiDocContext {
+                path: saved_docx.to_string_lossy().to_string(),
+                name: "edited_live.docx".to_string(),
+                kind: "rich_text".to_string(),
+                page_count: 1,
+                html: Some("<p>Sección con imagen:</p>".to_string()),
+                plain_text: Some("Sección con imagen:".to_string()),
+                sheets: None,
+                slides: None,
+            }),
+        );
+        assert!(r3.updated_html.as_deref().unwrap_or("").contains("<img"));
+        assert!(saved_docx.is_file(), "saved_docx must exist on disk");
+
+        // Turn 4: Spreadsheet & Presentation
+        let r4a = run_turn(
+            "Turn 4a - Spreadsheet append_row",
+            "Agrega una fila al final con ['OCR','OK'] en la hoja 0.".to_string(),
+            Some(AiDocContext {
+                path: dir.join("book.xlsx").to_string_lossy().to_string(),
+                name: "book.xlsx".to_string(),
+                kind: "spreadsheet".to_string(),
+                page_count: 1,
+                html: None,
+                plain_text: None,
+                sheets: Some(vec![SheetData {
+                    name: "Resumen".to_string(),
+                    rows: vec![vec!["Herramienta".to_string(), "Estado".to_string()]],
+                }]),
+                slides: None,
+            }),
+        );
+        assert!(r4a.updated_sheets.is_some(), "Turn 4a should update sheets");
+
+        let r4b = run_turn(
+            "Turn 4b - Presentation add_slide",
+            "Añade una nueva diapositiva con título 'Conclusiones' y cuerpo 'Pruebas completadas'.".to_string(),
+            Some(AiDocContext {
+                path: dir.join("deck.pptx").to_string_lossy().to_string(),
+                name: "deck.pptx".to_string(),
+                kind: "presentation".to_string(),
+                page_count: 1,
+                html: None,
+                plain_text: None,
+                sheets: None,
+                slides: Some(vec![SlideData {
+                    index: 0,
+                    title: "Inicio".to_string(),
+                    body: "Demo".to_string(),
+                }]),
+            }),
+        );
+        assert!(r4b.updated_slides.is_some(), "Turn 4b should update slides");
+
+        // Turn 5: PDF + OCR multi-tool chain
+        let r5 = run_turn(
+            "Turn 5 - PDF Info + Watermark + Page Numbers + Convert DOCX + OCR",
+            format!(
+                "Sobre el PDF abierto ejecuta estas acciones en secuencia: (1) consulta pdf_info, (2) añade marca de agua 'PRUEBA' guardando en '{}', (3) añade numeración de páginas al PDF original guardando en '{}', (4) convierte el PDF original a docx guardando en '{}' con open_in_editor=false, y (5) ejecuta run_ocr modo flash sobre '{}'.",
+                wm_pdf.to_string_lossy(),
+                num_pdf.to_string_lossy(),
+                conv_docx.to_string_lossy(),
+                img_path.to_string_lossy()
+            ),
+            Some(AiDocContext {
+                path: pdf_path.to_string_lossy().to_string(),
+                name: "invoice_live.pdf".to_string(),
+                kind: "pdf".to_string(),
+                page_count: 1,
+                html: None,
+                plain_text: None,
+                sheets: None,
+                slides: None,
+            }),
+        );
+        assert!(wm_pdf.is_file(), "watermark PDF missing");
+        assert!(num_pdf.is_file(), "numbered PDF missing");
+        assert!(conv_docx.is_file(), "converted DOCX missing");
+        assert!(r5.tool_events.iter().any(|e| e.name == "run_ocr" && e.ok));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ai_enabled: false,
   ai_provider: "gemini",
   ai_api_key: "",
-  ai_model: "gemini-2.5-flash",
+  ai_model: "gemini-3.5-flash-lite",
   ai_base_url: "",
   ai_tutorial_seen: false,
 };
