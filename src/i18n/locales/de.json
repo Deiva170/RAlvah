@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF-Seiten in PPTX-Folien konvertieren",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "Word / Excel / PPTX über LibreOffice konvertieren",
+  "tool_office_pdf_desc": "Word, Excel, PPTX und ODT nativ in PDF konvertieren",
   "tool_metadata_title": "Metadaten-Editor",
   "tool_metadata_desc": "PDF-Dokumenteigenschaften anzeigen und bearbeiten",
   "tool_page_numbers_title": "Seitenzahlen",

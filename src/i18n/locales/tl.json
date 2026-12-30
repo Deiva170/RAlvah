@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "I-convert ang mga pahina ng PDF sa mga .pptx slide",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "I-convert ang Word / Excel / PPTX gamit ang LibreOffice",
+  "tool_office_pdf_desc": "I-convert ang Word, Excel, PPTX, at ODT sa PDF nang native",
   "tool_metadata_title": "Editor ng Metadata",
   "tool_metadata_desc": "Tingnan at i-edit ang mga katangian ng dokumentong PDF",
   "tool_page_numbers_title": "Mga Numero ng Pahina",

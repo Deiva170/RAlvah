@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF صفحات کو .pptx سلائیڈز میں تبدیل کریں",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "LibreOffice کے ذریعے Word / Excel / PPTX کو تبدیل کریں",
+  "tool_office_pdf_desc": "Word، Excel، PPTX اور ODT کو براہ راست PDF میں تبدیل کریں",
   "tool_metadata_title": "میٹا ڈیٹا ایڈیٹر",
   "tool_metadata_desc": "PDF دستاویز کی خصوصیات دیکھیں اور ترمیم کریں",
   "tool_page_numbers_title": "صفحہ نمبر",

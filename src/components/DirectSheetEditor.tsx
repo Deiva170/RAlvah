@@ -21,8 +21,11 @@ import {
   FileDown,
   Loader2,
   Plus,
+  RectangleHorizontal,
+  RectangleVertical,
   Save,
   SaveAll,
+  SeparatorHorizontal,
   Trash2,
   X,
 } from "lucide-react";
@@ -53,6 +56,7 @@ import {
   officeToPdf,
   saveEditableDocument,
   type EditableDocument,
+  type PageLayoutMeta,
   type SheetData,
   type SlideData,
 } from "../lib/api";
@@ -406,6 +410,33 @@ const FONT_SIZES = [
   "36pt",
 ];
 
+const DEFAULT_PAGE_META: PageLayoutMeta = {
+  width_pt: 595.28,
+  height_pt: 841.89,
+  margin_top_pt: 56.7,
+  margin_right_pt: 56.7,
+  margin_bottom_pt: 56.7,
+  margin_left_pt: 56.7,
+};
+
+const PAGE_PRESETS = [
+  { id: "a4", label: "A4", w: 595.28, h: 841.89 },
+  { id: "letter", label: "Carta", w: 612, h: 792 },
+  { id: "legal", label: "Oficio", w: 612, h: 1008 },
+  { id: "a3", label: "A3", w: 841.89, h: 1190.55 },
+] as const;
+
+function detectPagePreset(meta: PageLayoutMeta): string {
+  const shortSide = Math.min(meta.width_pt, meta.height_pt);
+  const longSide = Math.max(meta.width_pt, meta.height_pt);
+  for (const p of PAGE_PRESETS) {
+    if (Math.abs(shortSide - p.w) <= 8 && Math.abs(longSide - p.h) <= 8) {
+      return p.id;
+    }
+  }
+  return "custom";
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   const chunkSize = 0x8000;
   const parts: string[] = [];
@@ -442,6 +473,7 @@ export interface DirectSheetEditorHandle {
 
 interface DirectSheetEditorProps {
   path: string;
+  isFocusedPane?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onDocumentSaved?: (savedPath: string) => void;
   onExportedPdf?: (pdfPath: string) => void;
@@ -450,6 +482,7 @@ interface DirectSheetEditorProps {
 
 const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorProps>(function DirectSheetEditor({
   path,
+  isFocusedPane = true,
   onDirtyChange,
   onDocumentSaved,
   onExportedPdf,
@@ -477,19 +510,19 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
   // Presentation state
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
 
-  // Keep latest doc in ref for Ctrl+S shortcut
+  // Keep latest doc and callbacks in refs to avoid reload loops when parent re-renders
   const docRef = useRef<EditableDocument | null>(null);
   const dirtyRef = useRef(false);
   const sheetScrollRef = useRef<HTMLDivElement | null>(null);
+  const paperRef = useRef<HTMLDivElement | null>(null);
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  onDirtyChangeRef.current = onDirtyChange;
 
-  const markDirty = useCallback(
-    (next: boolean) => {
-      dirtyRef.current = next;
-      setDirty(next);
-      onDirtyChange?.(next);
-    },
-    [onDirtyChange]
-  );
+  const markDirty = useCallback((next: boolean) => {
+    dirtyRef.current = next;
+    setDirty(next);
+    onDirtyChangeRef.current?.(next);
+  }, []);
 
   // Full-fidelity TipTap editor instance for RichText mode
   const editor = useEditor({
@@ -730,8 +763,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
     }
   }, [editor, onToast]);
 
-  // Global Ctrl+S shortcut
+  // Global Ctrl+S shortcut (scoped to focused pane in Split View)
   useEffect(() => {
+    if (!isFocusedPane) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -740,7 +774,7 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave]);
+  }, [handleSave, isFocusedPane]);
 
   // Smooth edge auto-scroll when dragging images (or selections) near top/bottom of the paper viewport
   useEffect(() => {
@@ -853,6 +887,154 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
       window.removeEventListener("blur", stop);
     };
   }, []);
+
+  // Rich-text page metrics (exact 96 DPI representation of original page format & margins)
+  const effectiveMeta: PageLayoutMeta =
+    doc?.kind === "rich_text" && doc.page_meta ? doc.page_meta : DEFAULT_PAGE_META;
+  const pageW = Math.min(1800, Math.max(320, Math.round((effectiveMeta.width_pt * 96) / 72)));
+  const pageH = Math.min(2400, Math.max(360, Math.round((effectiveMeta.height_pt * 96) / 72)));
+  const padT = Math.min(192, Math.max(12, Math.round((effectiveMeta.margin_top_pt * 96) / 72)));
+  const padR = Math.min(192, Math.max(12, Math.round((effectiveMeta.margin_right_pt * 96) / 72)));
+  const padB = Math.min(192, Math.max(12, Math.round((effectiveMeta.margin_bottom_pt * 96) / 72)));
+  const padL = Math.min(192, Math.max(12, Math.round((effectiveMeta.margin_left_pt * 96) / 72)));
+  const contentH = Math.max(180, pageH - padT - padB);
+  const isLandscape = effectiveMeta.width_pt > effectiveMeta.height_pt;
+  const activePreset = detectPagePreset(effectiveMeta);
+
+  const updatePageMeta = useCallback(
+    (patch: Partial<PageLayoutMeta>) => {
+      const current = docRef.current;
+      if (!current || current.kind !== "rich_text") return;
+      const base = current.page_meta ?? DEFAULT_PAGE_META;
+      const nextMeta: PageLayoutMeta = { ...base, ...patch };
+      const updated: EditableDocument = { ...current, page_meta: nextMeta };
+      docRef.current = updated;
+      setDoc(updated);
+      markDirty(true);
+    },
+    [markDirty]
+  );
+
+  // Deterministic per-page height sync so short pages (e.g. 6-row table) always keep full original sheet height
+  useEffect(() => {
+    if (!doc || doc.kind !== "rich_text" || !editor) return;
+    let rafId: number | null = null;
+    let timerId: number | null = null;
+    let syncing = false;
+
+    const runSync = () => {
+      if (syncing) return;
+      const paperEl = paperRef.current;
+      const pm = paperEl?.querySelector(".ProseMirror") as HTMLElement | null;
+      if (!pm) return;
+      syncing = true;
+      try {
+        const hrs = Array.from(
+          pm.querySelectorAll('hr[data-page-break="true"]')
+        ) as HTMLElement[];
+
+        // Pass 1: zero out dynamic spacing so natural section heights measure accurately
+        for (const hr of hrs) {
+          hr.style.marginTop = "0px";
+          hr.style.marginBottom = "0px";
+        }
+        pm.style.paddingBottom = "0px";
+
+        const pmTop = pm.getBoundingClientRect().top;
+        const hrMargins: Array<{ top: number; bottom: number }> = [];
+
+        for (let i = 0; i < hrs.length; i++) {
+          const hr = hrs[i];
+          const firstEl = (
+            i === 0 ? pm.firstElementChild : hrs[i - 1].nextElementSibling
+          ) as HTMLElement | null;
+          const prevEl = hr.previousElementSibling as HTMLElement | null;
+          const isPrevHr = prevEl ? prevEl.matches('hr[data-page-break="true"]') : false;
+          const isFirstHr = firstEl ? firstEl.matches('hr[data-page-break="true"]') : false;
+          const sectionStart =
+            firstEl && !isFirstHr
+              ? firstEl.getBoundingClientRect().top
+              : i === 0
+              ? pmTop
+              : hrs[i - 1].getBoundingClientRect().bottom;
+          const naturalEnd =
+            prevEl && !isPrevHr ? prevEl.getBoundingClientRect().bottom : sectionStart;
+          const pureContentH = Math.max(0, naturalEnd - sectionStart);
+          const pagesSpanned = Math.max(1, Math.ceil((pureContentH - 2) / contentH));
+          const extraPush = Math.max(0, pagesSpanned * contentH - pureContentH);
+          hrMargins.push({
+            top: Math.round(extraPush + padB),
+            bottom: Math.round(padT),
+          });
+        }
+
+        const lastFirstEl = (
+          hrs.length === 0
+            ? pm.firstElementChild
+            : hrs[hrs.length - 1].nextElementSibling
+        ) as HTMLElement | null;
+        const lastEl = pm.lastElementChild as HTMLElement | null;
+        const lastStart =
+          lastFirstEl && !lastFirstEl.matches('hr[data-page-break="true"]')
+            ? lastFirstEl.getBoundingClientRect().top
+            : hrs.length === 0
+            ? pmTop
+            : hrs[hrs.length - 1].getBoundingClientRect().bottom;
+        const lastBottom =
+          lastEl && !lastEl.matches('hr[data-page-break="true"]')
+            ? lastEl.getBoundingClientRect().bottom
+            : lastStart;
+        const usedLast = Math.max(0, lastBottom - lastStart);
+        const pagesSpannedLast = Math.max(1, Math.ceil((usedLast - 2) / contentH));
+        const extraBottom = Math.max(0, pagesSpannedLast * contentH - usedLast);
+
+        // Pass 2: apply all computed margins & bottom filler atomically
+        for (let i = 0; i < hrs.length; i++) {
+          hrs[i].style.marginTop = `${hrMargins[i].top}px`;
+          hrs[i].style.marginBottom = `${hrMargins[i].bottom}px`;
+        }
+        pm.style.paddingBottom = `${Math.round(extraBottom)}px`;
+      } finally {
+        syncing = false;
+      }
+    };
+
+    const scheduleSync = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(runSync);
+    };
+
+    scheduleSync();
+    timerId = window.setTimeout(scheduleSync, 360);
+
+    editor.on("update", scheduleSync);
+    window.addEventListener("resize", scheduleSync);
+    const paperEl = paperRef.current;
+    const onTransitionEnd = (ev: TransitionEvent) => {
+      if (ev.propertyName === "width" || ev.propertyName === "padding") {
+        scheduleSync();
+      }
+    };
+    paperEl?.addEventListener("transitionend", onTransitionEnd);
+
+    const imgs = paperEl ? Array.from(paperEl.querySelectorAll("img")) : [];
+    for (const img of imgs) {
+      if (!img.complete) {
+        img.addEventListener("load", scheduleSync, { once: true });
+      }
+    }
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (timerId !== null) window.clearTimeout(timerId);
+      editor.off("update", scheduleSync);
+      window.removeEventListener("resize", scheduleSync);
+      paperEl?.removeEventListener("transitionend", onTransitionEnd);
+      for (const img of imgs) {
+        img.removeEventListener("load", scheduleSync);
+      }
+    };
+  }, [contentH, doc, editor, padB, padT, pageH, pageW]);
 
   // Spreadsheet mutation helpers
   const activeSheet: SheetData | null = useMemo(() => {
@@ -1347,6 +1529,18 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             >
               <ImageInsertIcon className="h-[17px] w-[17px]" />
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                editor?.chain().focus().insertContent('<hr data-page-break="true" />').run()
+              }
+              data-tip="Insertar salto de página"
+              data-tip-side="bottom"
+              aria-label="Insertar salto de página"
+              className="glass-icon-btn h-7 w-7 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <SeparatorHorizontal className="h-[16px] w-[16px]" />
+            </button>
 
             <span className="mx-1 h-4 w-px bg-[var(--glass-border-strong)]" />
 
@@ -1373,29 +1567,81 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             >
               <RedoIcon className="h-[17px] w-[17px]" />
             </button>
+
+            <span className="mx-1 h-4 w-px bg-[var(--glass-border-strong)]" />
+
+            {/* Page format & orientation */}
+            <select
+              value={activePreset}
+              onChange={(e) => {
+                const chosen = PAGE_PRESETS.find((p) => p.id === e.target.value);
+                if (!chosen) return;
+                updatePageMeta(
+                  isLandscape
+                    ? { width_pt: chosen.h, height_pt: chosen.w }
+                    : { width_pt: chosen.w, height_pt: chosen.h }
+                );
+              }}
+              data-tip="Formato de hoja"
+              data-tip-side="bottom"
+              aria-label="Formato de hoja"
+              className="glass-select h-7 w-[78px] py-0 pl-2 pr-4 text-[11px]"
+            >
+              {PAGE_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+              {activePreset === "custom" && (
+                <option value="custom">
+                  {Math.round((effectiveMeta.width_pt * 25.4) / 72)}×
+                  {Math.round((effectiveMeta.height_pt * 25.4) / 72)}
+                </option>
+              )}
+            </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                updatePageMeta({
+                  width_pt: effectiveMeta.height_pt,
+                  height_pt: effectiveMeta.width_pt,
+                })
+              }
+              data-tip={isLandscape ? "Cambiar a vertical" : "Cambiar a horizontal"}
+              data-tip-side="bottom"
+              aria-label="Cambiar orientación de hoja"
+              className={`glass-icon-btn h-7 w-7 ${isLandscape ? "glass-btn-active" : ""}`}
+            >
+              {isLandscape ? (
+                <RectangleHorizontal className="h-[16px] w-[16px]" />
+              ) : (
+                <RectangleVertical className="h-[16px] w-[16px]" />
+              )}
+            </button>
           </div>
 
           {fileActions}
         </div>
 
-        {/* Visual A4 Paper Sheet (dynamically mirrors source PDF dimensions & margins) */}
+        {/* Visual Paper Sheet (exact original page size, orientation & margins) */}
         <div
           ref={sheetScrollRef}
-          className="glass-scrollbar flex-1 overflow-y-auto px-6 py-8"
+          className="glass-scrollbar flex-1 overflow-auto bg-[var(--editor-canvas-bg)] px-6 py-8"
         >
-          <div className="mx-auto flex justify-center">
+          <div className="mx-auto flex w-fit min-w-full justify-center">
             <div
+              ref={paperRef}
               className="ralvah-paper-sheet"
               style={
-                doc.page_meta
-                  ? {
-                      maxWidth: `${Math.min(1120, Math.max(620, Math.round((doc.page_meta.width_pt * 96) / 72)))}px`,
-                      paddingTop: `${Math.min(96, Math.max(28, Math.round((doc.page_meta.margin_top_pt * 96) / 72)))}px`,
-                      paddingRight: `${Math.min(96, Math.max(28, Math.round((doc.page_meta.margin_right_pt * 96) / 72)))}px`,
-                      paddingBottom: `${Math.min(96, Math.max(28, Math.round((doc.page_meta.margin_bottom_pt * 96) / 72)))}px`,
-                      paddingLeft: `${Math.min(96, Math.max(28, Math.round((doc.page_meta.margin_left_pt * 96) / 72)))}px`,
-                    }
-                  : undefined
+                {
+                  "--sheet-w": `${pageW}px`,
+                  "--sheet-h": `${pageH}px`,
+                  "--sheet-pad-t": `${padT}px`,
+                  "--sheet-pad-r": `${padR}px`,
+                  "--sheet-pad-b": `${padB}px`,
+                  "--sheet-pad-l": `${padL}px`,
+                } as React.CSSProperties
               }
             >
               <EditorContent editor={editor} />

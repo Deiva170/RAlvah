@@ -2,6 +2,27 @@
 
 All notable changes to **RAlvah** *(formerly AlvaPDF)* are documented in this file.
 
+## [3.3.0] - 2026-12-30
+
+### Added & Changed
+- **100% Pure-Rust Office/HTML → PDF & PDF/A-2b Engine (`src-tauri/src/pdf_render.rs`):**
+  - Replaced `LibreOfficePortable` entirely with a native Rust rendering pipeline built on `krilla 0.8`, `fontdb 0.24`, and `ttf-parser 0.25`.
+  - Supports real system fonts with per-glyph fallback, exact metrics/kerning, styled headings/runs, callout boxes, tables with `colspan`/`rowspan` and repeating headers, embedded images, auto-oriented spreadsheets, visual PPTX/ODP slides (respecting `<a:bodyPr>` insets and theme colors), and strict archival PDF/A-2b export (`Archival::A2_B`).
+  - Added native Rust **ODT** read/write, **ODP** reader, and **RTF** reader (Spanish escapes, Unicode, styles, colors, `\page`) in `src-tauri/src/office.rs`. Legacy binary `.doc`/`.ppt` now return an explicit message asking to save as `.docx`/`.pptx`.
+  - Updated `office_to_pdf` AI tool description and `tool_office_pdf_desc` across all 20 locale files.
+  - **Size reduction:** Installer `RAlvah_Setup.exe` dropped from **`170.87 MiB` → `63.93 MiB`** (**`−62.6%`**); installed folder dropped from **`519.58 MiB` → `120.84 MiB`** (**`−76.7%`**, `−401.20 MiB`). `RAlvah_Setup.iss` (`[InstallDelete]`) and `scripts/update-installed.ps1` automatically delete legacy `LibreOfficePortable` installs on upgrade.
+- **Multilingual PP-OCRv5 Upgrade (`src-tauri/src/ocr.rs`):**
+  - Upgraded weights from PP-OCRv3 to **PP-OCRv5** (`latin`, `auto`, `multi`, `cyrillic`, with full Spanish `ñ`/accents/`¿¡`).
+  - Added pure-Rust shadow removal, auto-deskew, oriented text crops, multi-image PDF page separation (`--- Imagen N ---`), 2D XY-Cut reading order, smart post-processing (de-hyphenation, URL/decimal protection, `¿¡` spacing), `ocr_lang` selector across Settings/Inspector/Image Viewer/AI, and optional `"Mejorar con IA"` button.
+- **Multi-Tab Workspace & 2-Document Split View:**
+  - Up to 4 compact adaptive tabs (`w-fit max-w-[215px]`) + side-by-side Split View with draggable glass splitter and Split View button positioned right next to `+ Abrir`.
+  - Smart `+ Abrir` button hidden on normal Home, visible in AI Home Chat and workspace with `"Abrir un nuevo documento"` / `"Abrir documento en una pestaña"` dropdown.
+- **Integrated Image Viewer & Lightweight Editor (`src/components/ImageWorkspaceViewer.tsx`):**
+  - Zoom, rotate, flip, crop, brightness/contrast/grayscale/document filters, OCR + searchable PDF, images → PDF, save/save-as, and bottom-right dimensions pill.
+- **True Sheet Formats, Pagination & Polish:**
+  - Real DOCX/rich-text sheet sizes (`A4`, `Carta`, `Oficio`, `A3`, custom) and portrait/landscape orientation (`w:orient`), deterministic 2-pass full-height pagination, seamless edge-to-edge page breaks (`hr[data-page-break="true"]`), Spanish AI chat placeholder (`"Pide lo que necesites o pregunta lo que sea"`), and smoother spring transitions (+200 ms).
+- **Verification:** `cargo test --lib` passing **`47/47`** tests (0 failures; 1 live API test ignored).
+
 ## [3.2.0] - 2026-12-25
 
 ### Added & Improved

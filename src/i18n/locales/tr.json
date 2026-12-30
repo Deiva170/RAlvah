@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF sayfalarını PPTX slaytlarına dönüştürün",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "LibreOffice ile Word / Excel / PPTX dönüştürün",
+  "tool_office_pdf_desc": "Word, Excel, PPTX ve ODT dosyalarını yerel olarak PDF'ye dönüştürün",
   "tool_metadata_title": "Meta Veri Düzenleyici",
   "tool_metadata_desc": "PDF belge özelliklerini görüntüleyin ve düzenleyin",
   "tool_page_numbers_title": "Sayfa Numaraları",

@@ -1,5 +1,5 @@
 #define MyAppName "RAlvah"
-#define MyAppVersion "3.2.0"
+#define MyAppVersion "3.3.0"
 #define MyAppPublisher "RAlvah Open Source"
 #define MyAppExeName "RAlvah.exe"
 
@@ -30,9 +30,11 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\LibreOfficePortable"
+
 [Files]
-Source: "dist\RAlvah\*"; DestDir: "{app}"; Excludes: "LibreOfficePortable\*"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "dist\RAlvah\LibreOfficePortable\*"; DestDir: "{app}\LibreOfficePortable"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: ShouldCopyLibreOffice
+Source: "dist\RAlvah\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -41,15 +43,3 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
-
-[Code]
-function ShouldCopyLibreOffice: Boolean;
-begin
-  Result := not (
-    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\soffice.exe')) and
-    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\sal3.dll')) and
-    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\mergedlo.dll')) and
-    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\icudt78.dll')) and
-    FileExists(ExpandConstant('{app}\LibreOfficePortable\App\libreoffice\program\unopkg.exe'))
-  );
-end;

@@ -5,6 +5,7 @@ import TopBar from "./components/TopBar";
 import WelcomeView from "./components/WelcomeView";
 import PdfContinuousViewer from "./components/PdfContinuousViewer";
 import DirectSheetEditor, { type DirectSheetEditorHandle } from "./components/DirectSheetEditor";
+import ImageWorkspaceViewer from "./components/ImageWorkspaceViewer";
 import RightToolRail from "./components/RightToolRail";
 import ToolInspectorPanel from "./components/ToolInspectorPanel";
 import ConvertBeforeEditModal from "./components/ConvertBeforeEditModal";
@@ -28,16 +29,16 @@ import {
 import {
   ALL_SUPPORTED_EXTENSIONS,
   formatErrorMessage,
-  isImageFile,
-  isPdfFile,
   toOpenDocument,
-  type OpenDocument,
   type ToastItem,
   type ToolId,
+  type WorkspaceTab,
 } from "./lib/types";
 
 type AppView = "home" | "workspace";
+type OpenDocMode = "replace" | "new-tab" | "split";
 
+const MAX_TABS = 4;
 const AI_SESSIONS_STORAGE_KEY = "ralvah_ai_sessions_v1";
 
 function loadAiSessions(): AiChatSession[] {
@@ -68,16 +69,23 @@ function makeSessionId(): string {
   return `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function makeTabId(): string {
+  return `tab_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [hardwareInfo, setHardwareInfo] = useState<HardwareInfo | null>(null);
 
   const [view, setView] = useState<AppView>("home");
-  const [activeDoc, setActiveDoc] = useState<OpenDocument | null>(null);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [primaryTabId, setPrimaryTabId] = useState<string | null>(null);
+  const [secondaryTabId, setSecondaryTabId] = useState<string | null>(null);
+  const [splitRatio, setSplitRatio] = useState(0.5);
+
   const [activeTool, setActiveTool] = useState<ToolId | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [editorDirty, setEditorDirty] = useState(false);
-  const [pdfPageCount, setPdfPageCount] = useState(0);
 
   const [convertModalOpen, setConvertModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -93,9 +101,14 @@ export default function App() {
   );
   const [aiSending, setAiSending] = useState(false);
 
-  const editorRef = useRef<DirectSheetEditorHandle | null>(null);
+  const editorRefsMap = useRef<Map<string, DirectSheetEditorHandle | null>>(new Map());
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastIdRef = useRef(1);
+
+  const activeTab = tabs.find((t) => t.id === activeTabId) ?? null;
+  const activeDoc = activeTab?.doc ?? null;
+  const pdfPageCount = activeTab?.pdfPageCount ?? 0;
 
   const aiActive = Boolean(settings.ai_enabled && settings.ai_api_key.trim().length > 0);
   const aiProviderLabel = makeAiProviderLabel(settings.ai_provider);
@@ -110,7 +123,6 @@ export default function App() {
     }
   }, [aiSessions]);
 
-  // Immediately close all AI panels if key is cleared / disabled
   useEffect(() => {
     if (!aiActive) {
       setAiHomeOpen(false);
@@ -133,12 +145,10 @@ export default function App() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  // Apply glass theme attribute cleanly to document root
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
   }, [settings.theme]);
 
-  // Persist helper
   const persistSettings = useCallback(async (next: AppSettings) => {
     setSettings(next);
     setLanguage(next.language);
@@ -178,45 +188,301 @@ export default function App() {
     });
   }, []);
 
-  // Structural Bug #4 Fix: ALWAYS clear doc, tool, and inspector state when returning Home
+  // Return Home cleanly (keeps workspace reset)
   const goHome = useCallback(() => {
-    setActiveDoc(null);
+    editorRefsMap.current.clear();
+    setTabs([]);
+    setActiveTabId(null);
+    setPrimaryTabId(null);
+    setSecondaryTabId(null);
     setActiveTool(null);
     setInspectorOpen(false);
     setConvertModalOpen(false);
-    setEditorDirty(false);
-    setPdfPageCount(0);
     setAiDrawerOpen(false);
     setView("home");
   }, []);
 
-  // Open any supported document into the right viewer/editor
+  const updateTabDirty = useCallback((tabId: string, dirty: boolean) => {
+    setTabs((prev) =>
+      prev.map((tab) => (tab.id === tabId && tab.dirty !== dirty ? { ...tab, dirty } : tab))
+    );
+  }, []);
+
+  const updateTabPageCount = useCallback((tabId: string, count: number) => {
+    setTabs((prev) =>
+      prev.map((tab) =>
+        tab.id === tabId && tab.pdfPageCount !== count ? { ...tab, pdfPageCount: count } : tab
+      )
+    );
+  }, []);
+
+  // Keep latest tab ids in refs so callbacks stay crisp and avoid stale closures
+  const tabsRef = useRef(tabs);
+  const activeTabIdRef = useRef(activeTabId);
+  const primaryTabIdRef = useRef(primaryTabId);
+  const secondaryTabIdRef = useRef(secondaryTabId);
+  tabsRef.current = tabs;
+  activeTabIdRef.current = activeTabId;
+  primaryTabIdRef.current = primaryTabId;
+  secondaryTabIdRef.current = secondaryTabId;
+
   const openDocumentPath = useCallback(
-    (path: string) => {
+    (path: string, mode: OpenDocMode = "replace") => {
       if (!path) return;
+      const currentTabs = tabsRef.current;
+      const existing = currentTabs.find((t) => t.doc.path === path);
+
+      if (existing) {
+        setAiHomeOpen(false);
+        setView("workspace");
+        addRecentFile(path);
+
+        if (mode === "split") {
+          const left = primaryTabIdRef.current ?? currentTabs[0]?.id ?? existing.id;
+          if (left !== existing.id) {
+            setPrimaryTabId(left);
+            setSecondaryTabId(existing.id);
+          }
+          setActiveTabId(existing.id);
+        } else if (secondaryTabIdRef.current) {
+          if (existing.id === primaryTabIdRef.current || existing.id === secondaryTabIdRef.current) {
+            setActiveTabId(existing.id);
+          } else {
+            if (activeTabIdRef.current === secondaryTabIdRef.current) {
+              setSecondaryTabId(existing.id);
+            } else {
+              setPrimaryTabId(existing.id);
+            }
+            setActiveTabId(existing.id);
+          }
+        } else {
+          setPrimaryTabId(existing.id);
+          setActiveTabId(existing.id);
+        }
+        return;
+      }
+
       const doc = toOpenDocument(path);
-      setActiveDoc(doc);
-      setEditorDirty(false);
-      setPdfPageCount(0);
+      addRecentFile(path);
       setAiHomeOpen(false);
       setView("workspace");
-      addRecentFile(path);
 
-      if (isPdfFile(path)) {
-        // Keep workspace clean for reading; user can click any rail icon to open inspector
+      if (mode === "new-tab" || mode === "split") {
+        if (currentTabs.length >= MAX_TABS) {
+          pushToast(
+            "info",
+            `Máximo ${MAX_TABS} pestañas abiertas. Cierra una para abrir otra.`
+          );
+          return;
+        }
+        const newTab: WorkspaceTab = {
+          id: makeTabId(),
+          doc,
+          dirty: false,
+          pdfPageCount: 0,
+        };
+        const prevPrimary = primaryTabIdRef.current ?? currentTabs[0]?.id ?? null;
+        setTabs((prev) => [...prev, newTab]);
+        setActiveTabId(newTab.id);
+
+        if (prevPrimary === null) {
+          setPrimaryTabId(newTab.id);
+          setSecondaryTabId(null);
+        } else if (mode === "split") {
+          setPrimaryTabId(prevPrimary);
+          setSecondaryTabId(newTab.id);
+        } else if (secondaryTabIdRef.current) {
+          // Already in split view: keep left pane intact, show new tab in right pane
+          setSecondaryTabId(newTab.id);
+        } else {
+          setPrimaryTabId(newTab.id);
+        }
+
         setActiveTool(null);
         setInspectorOpen(false);
-      } else if (isImageFile(path)) {
-        setActiveTool("ocr");
-        setInspectorOpen(true);
+        return;
+      }
+
+      // Replace mode
+      if (currentTabs.length === 0) {
+        const firstTab: WorkspaceTab = {
+          id: makeTabId(),
+          doc,
+          dirty: false,
+          pdfPageCount: 0,
+        };
+        setTabs([firstTab]);
+        setPrimaryTabId(firstTab.id);
+        setSecondaryTabId(null);
+        setActiveTabId(firstTab.id);
       } else {
-        // Non-PDF editable doc opens directly in DirectSheetEditor!
-        setActiveTool(null);
-        setInspectorOpen(false);
+        const targetId = activeTabIdRef.current ?? currentTabs[0].id;
+        editorRefsMap.current.delete(targetId);
+        setTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === targetId
+              ? { ...tab, doc, dirty: false, pdfPageCount: 0 }
+              : tab
+          )
+        );
+        setActiveTabId(targetId);
+      }
+
+      setActiveTool(null);
+      setInspectorOpen(false);
+    },
+    [addRecentFile, pushToast]
+  );
+
+  const selectTab = useCallback((id: string) => {
+    const sec = secondaryTabIdRef.current;
+    const pri = primaryTabIdRef.current;
+    if (sec) {
+      if (id === pri || id === sec) {
+        setActiveTabId(id);
+        return;
+      }
+      // 3rd or 4th tab clicked while in Split View: load it into whichever pane is currently focused
+      if (activeTabIdRef.current === sec) {
+        setSecondaryTabId(id);
+      } else {
+        setPrimaryTabId(id);
+      }
+      setActiveTabId(id);
+      return;
+    }
+    setPrimaryTabId(id);
+    setActiveTabId(id);
+  }, []);
+
+  const closeTab = useCallback(
+    (id: string) => {
+      editorRefsMap.current.delete(id);
+      const remaining = tabsRef.current.filter((t) => t.id !== id);
+      if (remaining.length === 0) {
+        goHome();
+        return;
+      }
+      setTabs(remaining);
+      const pri = primaryTabIdRef.current;
+      const sec = secondaryTabIdRef.current;
+      const act = activeTabIdRef.current;
+
+      let nextPri = pri === id ? null : pri;
+      let nextSec = sec === id ? null : sec;
+
+      if (!nextPri) {
+        if (nextSec) {
+          nextPri = nextSec;
+          nextSec = null;
+        } else {
+          nextPri = remaining[0].id;
+        }
+      }
+      if (nextSec && nextSec === nextPri) {
+        nextSec = null;
+      }
+
+      setPrimaryTabId(nextPri);
+      setSecondaryTabId(nextSec);
+
+      if (act === id) {
+        setActiveTabId(nextSec ?? nextPri ?? remaining[0].id);
       }
     },
-    [addRecentFile]
+    [goHome]
   );
+
+  const pickSupportedFiles = useCallback(async (): Promise<string[]> => {
+    const picked = await openDialog({
+      multiple: true,
+      filters: [
+        {
+          name: "Documentos soportados",
+          extensions: [...ALL_SUPPORTED_EXTENSIONS],
+        },
+        { name: "PDF", extensions: ["pdf"] },
+        {
+          name: "Office",
+          extensions: ["docx", "doc", "odt", "xlsx", "xls", "csv", "pptx", "ppt"],
+        },
+        { name: "Texto y web", extensions: ["txt", "md", "html", "htm", "rtf"] },
+        {
+          name: "Imágenes",
+          extensions: ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif"],
+        },
+      ],
+    });
+    if (!picked) return [];
+    return Array.isArray(picked) ? picked : [picked];
+  }, []);
+
+  const handleOpenFilesWithMode = useCallback(
+    async (mode: OpenDocMode) => {
+      try {
+        const list = await pickSupportedFiles();
+        if (list.length === 0) return;
+        if (mode === "new-tab" && list.length > 1) {
+          const room = MAX_TABS - tabsRef.current.length;
+          if (room <= 0) {
+            pushToast("info", `Máximo ${MAX_TABS} pestañas abiertas.`);
+            return;
+          }
+          list.slice(0, room).forEach((p) => openDocumentPath(p, "new-tab"));
+        } else {
+          openDocumentPath(list[0], mode);
+        }
+      } catch (err) {
+        pushToast("error", formatErrorMessage(err));
+      }
+    },
+    [openDocumentPath, pickSupportedFiles, pushToast]
+  );
+
+  const handleToggleSplitView = useCallback(async () => {
+    const currentTabs = tabsRef.current;
+    if (secondaryTabIdRef.current !== null) {
+      const keep = activeTabIdRef.current ?? primaryTabIdRef.current ?? currentTabs[0]?.id ?? null;
+      setPrimaryTabId(keep);
+      setSecondaryTabId(null);
+      return;
+    }
+
+    if (currentTabs.length >= 2) {
+      const pri = primaryTabIdRef.current ?? currentTabs[0].id;
+      const other = currentTabs.find((t) => t.id !== pri);
+      if (other) {
+        setPrimaryTabId(pri);
+        setSecondaryTabId(other.id);
+        return;
+      }
+    }
+
+    // Only 1 tab open: let user pick a 2nd document straight into the split pane!
+    await handleOpenFilesWithMode("split");
+  }, [handleOpenFilesWithMode]);
+
+  // Draggable splitter between pane 1 and pane 2
+  const handleStartSplitDrag = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+
+    const onMove = (ev: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = (ev.clientX - rect.left) / rect.width;
+      setSplitRatio(Math.min(0.72, Math.max(0.28, ratio)));
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      document.body.style.cursor = "";
+    };
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }, []);
 
   // Initial load: settings, hardware info, and CLI startup files
   useEffect(() => {
@@ -245,7 +511,7 @@ export default function App() {
     getStartupFiles()
       .then((files) => {
         if (mounted && files && files.length > 0) {
-          openDocumentPath(files[0]);
+          openDocumentPath(files[0], "replace");
         }
       })
       .catch(() => {});
@@ -270,7 +536,8 @@ export default function App() {
           } else if (payload.type === "drop") {
             setIsDragOver(false);
             if (payload.paths && payload.paths.length > 0) {
-              openDocumentPath(payload.paths[0]);
+              const mode: OpenDocMode = tabsRef.current.length > 0 ? "new-tab" : "replace";
+              openDocumentPath(payload.paths[0], mode);
               if (payload.paths.length > 1) {
                 pushToast(
                   "info",
@@ -292,31 +559,6 @@ export default function App() {
     };
   }, [openDocumentPath, pushToast]);
 
-  const handleOpenFilesDialog = useCallback(async () => {
-    try {
-      const picked = await openDialog({
-        multiple: true,
-        filters: [
-          {
-            name: "Documentos soportados",
-            extensions: [...ALL_SUPPORTED_EXTENSIONS],
-          },
-          { name: "PDF", extensions: ["pdf"] },
-          { name: "Office", extensions: ["docx", "doc", "odt", "xlsx", "xls", "csv", "pptx", "ppt"] },
-          { name: "Texto y web", extensions: ["txt", "md", "html", "htm", "rtf"] },
-          { name: "Imágenes", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"] },
-        ],
-      });
-      if (!picked) return;
-      const list = Array.isArray(picked) ? picked : [picked];
-      if (list.length > 0) {
-        openDocumentPath(list[0]);
-      }
-    } catch (err) {
-      pushToast("error", formatErrorMessage(err));
-    }
-  }, [openDocumentPath, pushToast]);
-
   const handleToggleTheme = useCallback(() => {
     const nextTheme: "dark" | "light" = settings.theme === "dark" ? "light" : "dark";
     persistSettings({ ...settings, theme: nextTheme });
@@ -324,7 +566,6 @@ export default function App() {
 
   const handleSelectTool = useCallback(
     (tool: ToolId) => {
-      // Clicking Edit on a PDF opens ConvertBeforeEditModal
       if (tool === "edit") {
         if (activeDoc?.kind === "pdf") {
           setConvertModalOpen(true);
@@ -352,13 +593,13 @@ export default function App() {
   const handleQuickAction = useCallback(
     (tool: ToolId) => {
       if (tool === "edit") {
-        handleOpenFilesDialog();
+        handleOpenFilesWithMode("replace");
         return;
       }
       setActiveTool(tool);
       setInspectorOpen(true);
     },
-    [handleOpenFilesDialog]
+    [handleOpenFilesWithMode]
   );
 
   const handleAiNewSession = useCallback(() => {
@@ -391,7 +632,7 @@ export default function App() {
       const trimmed = text.trim();
       if (!trimmed) return;
 
-      let sessionId = aiActiveSession?.id ?? makeSessionId();
+      const sessionId = aiActiveSession?.id ?? makeSessionId();
       const userMsg: UiAiMessage = {
         id: `m_${Date.now()}_u`,
         role: "user",
@@ -428,6 +669,10 @@ export default function App() {
       setActiveAiSessionId(sessionId);
       setAiSending(true);
 
+      const currentEditorRef = activeTabId
+        ? editorRefsMap.current.get(activeTabId) ?? null
+        : null;
+
       let docContext: AiDocContext | null = null;
       if (activeDoc) {
         if (activeDoc.kind === "pdf" || activeDoc.kind === "image") {
@@ -438,7 +683,7 @@ export default function App() {
             page_count: pdfPageCount,
           };
         } else {
-          const snap = editorRef.current?.getSnapshot();
+          const snap = currentEditorRef?.getSnapshot();
           if (snap?.kind === "rich_text") {
             docContext = {
               path: activeDoc.path,
@@ -489,20 +734,20 @@ export default function App() {
         );
 
         if (res.updated_html != null) {
-          editorRef.current?.applyRichTextHtml(res.updated_html);
+          currentEditorRef?.applyRichTextHtml(res.updated_html);
         }
         if (res.updated_sheets) {
-          editorRef.current?.applySheets(res.updated_sheets);
+          currentEditorRef?.applySheets(res.updated_sheets);
         }
         if (res.updated_slides) {
-          editorRef.current?.applySlides(res.updated_slides);
+          currentEditorRef?.applySlides(res.updated_slides);
         }
         if (res.did_save_doc) {
-          editorRef.current?.markSaved();
+          currentEditorRef?.markSaved();
           pushToast("success", "IA guardó el documento.");
         }
         if (res.open_file_path) {
-          openDocumentPath(res.open_file_path);
+          openDocumentPath(res.open_file_path, "new-tab");
         }
       } catch (err) {
         const errMsg = formatErrorMessage(err);
@@ -524,7 +769,7 @@ export default function App() {
         setAiSending(false);
       }
     },
-    [activeDoc, aiActive, aiActiveSession, aiSending, openDocumentPath, pdfPageCount, pushToast]
+    [activeDoc, activeTabId, aiActive, aiActiveSession, aiSending, openDocumentPath, pdfPageCount, pushToast]
   );
 
   const handleAiActivationChange = useCallback(
@@ -551,9 +796,10 @@ export default function App() {
     }
   }, [persistSettings, settings]);
 
-  // Structural Bug #4 rule: hide right tool rail & inspector on Home unless user explicitly opened a standalone tool
   const showToolRail = view === "workspace" || activeTool !== null;
   const showInspector = inspectorOpen && activeTool !== null;
+  const showOpenButton = view === "workspace" || (aiActive && aiHomeOpen);
+  const splitActive = view === "workspace" && secondaryTabId !== null && primaryTabId !== null;
 
   return (
     <div
@@ -573,10 +819,18 @@ export default function App() {
       <TopBar
         theme={settings.theme}
         isHome={view === "home"}
-        activeDoc={activeDoc}
-        dirty={editorDirty}
+        showOpenButton={showOpenButton}
+        tabs={tabs}
+        activeTabId={activeTabId}
+        primaryTabId={primaryTabId}
+        secondaryTabId={secondaryTabId}
+        maxTabs={MAX_TABS}
         onGoHome={goHome}
-        onOpenFiles={handleOpenFilesDialog}
+        onSelectTab={selectTab}
+        onCloseTab={closeTab}
+        onOpenReplace={() => handleOpenFilesWithMode("replace")}
+        onOpenInNewTab={() => handleOpenFilesWithMode("new-tab")}
+        onToggleSplitView={handleToggleSplitView}
         onToggleTheme={handleToggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
       />
@@ -604,7 +858,7 @@ export default function App() {
 
         {/* Center canvas */}
         <section className="relative min-w-0 flex-1 overflow-hidden">
-          {view === "home" || !activeDoc ? (
+          {view === "home" || tabs.length === 0 ? (
             <WelcomeView
               theme={settings.theme}
               recentFiles={settings.recent_files}
@@ -622,63 +876,137 @@ export default function App() {
               onAiNewSession={handleAiNewSession}
               onAiSelectSession={setActiveAiSessionId}
               onAiDeleteSession={handleAiDeleteSession}
-              onOpenFiles={handleOpenFilesDialog}
+              onOpenFiles={() => handleOpenFilesWithMode("replace")}
               onProcessFolder={() => {
                 setActiveTool("batch_ocr");
                 setInspectorOpen(true);
               }}
-              onOpenRecent={openDocumentPath}
+              onOpenRecent={(p) => openDocumentPath(p, "replace")}
               onRemoveRecent={removeRecentFile}
               onClearRecent={clearRecentFiles}
               onQuickAction={handleQuickAction}
             />
-          ) : activeDoc.kind === "pdf" ? (
-            <PdfContinuousViewer
-              path={activeDoc.path}
-              bookView={settings.book_view}
-              inspectorOpen={showInspector}
-              onBookViewChange={(enabled) =>
-                persistSettings({ ...settings, book_view: enabled })
-              }
-              onRequestEdit={() => setConvertModalOpen(true)}
-              onRequestUnlock={() => {
-                setActiveTool("security");
-                setInspectorOpen(true);
-              }}
-              onToggleInspector={() => {
-                if (showInspector) {
-                  setInspectorOpen(false);
-                } else {
-                  setActiveTool(activeTool || "ocr");
-                  setInspectorOpen(true);
-                }
-              }}
-              onPageCountChange={setPdfPageCount}
-            />
-          ) : activeDoc.kind === "image" ? (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--canvas-backdrop)] p-8 text-center">
-              <div className="glass-elevated max-w-md rounded-2xl p-6">
-                <h3 className="text-base font-semibold text-[var(--text-primary)]">
-                  {activeDoc.name}
-                </h3>
-                <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                  Imagen cargada. Usa el panel de OCR o Imágenes → PDF a la derecha.
-                </p>
-              </div>
-            </div>
           ) : (
-            <DirectSheetEditor
-              ref={editorRef}
-              path={activeDoc.path}
-              onDirtyChange={setEditorDirty}
-              onDocumentSaved={(savedPath) => {
-                if (savedPath && savedPath !== activeDoc.path) {
-                  openDocumentPath(savedPath);
-                }
-              }}
-              onExportedPdf={(pdfPath) => openDocumentPath(pdfPath)}
-              onToast={pushToast}
-            />
+            <div
+              ref={splitContainerRef}
+              className="relative flex h-full w-full overflow-hidden"
+            >
+              {tabs.map((tab) => {
+                const isPrimary = tab.id === primaryTabId;
+                const isSecondary = splitActive && tab.id === secondaryTabId;
+                const isVisible = isPrimary || isSecondary;
+                const isFocused = tab.id === activeTabId;
+
+                const paneStyle: React.CSSProperties = !isVisible
+                  ? { display: "none" }
+                  : splitActive
+                  ? {
+                      width: isPrimary
+                        ? `calc(${(splitRatio * 100).toFixed(2)}% - 3px)`
+                        : `calc(${((1 - splitRatio) * 100).toFixed(2)}% - 3px)`,
+                      order: isPrimary ? 0 : 2,
+                    }
+                  : { width: "100%", order: 0 };
+
+                return (
+                  <div
+                    key={tab.id}
+                    style={paneStyle}
+                    onMouseDown={() => {
+                      if (tab.id !== activeTabId) {
+                        setActiveTabId(tab.id);
+                      }
+                    }}
+                    className={`relative h-full min-w-0 shrink-0 overflow-hidden ${
+                      isSecondary ? "animate-split-in" : isVisible ? "animate-view-in" : ""
+                    } ${
+                      splitActive
+                        ? isFocused
+                          ? "ring-2 ring-inset ring-[var(--accent)]/60"
+                          : "opacity-95 ring-1 ring-inset ring-[var(--glass-border)]"
+                        : ""
+                    }`}
+                  >
+                    {tab.doc.kind === "pdf" ? (
+                      <PdfContinuousViewer
+                        path={tab.doc.path}
+                        bookView={settings.book_view}
+                        inspectorOpen={showInspector}
+                        onBookViewChange={(enabled) =>
+                          persistSettings({ ...settings, book_view: enabled })
+                        }
+                        onRequestEdit={() => {
+                          setActiveTabId(tab.id);
+                          setConvertModalOpen(true);
+                        }}
+                        onRequestUnlock={() => {
+                          setActiveTabId(tab.id);
+                          setActiveTool("security");
+                          setInspectorOpen(true);
+                        }}
+                        onToggleInspector={() => {
+                          setActiveTabId(tab.id);
+                          if (showInspector) {
+                            setInspectorOpen(false);
+                          } else {
+                            setActiveTool(activeTool || "ocr");
+                            setInspectorOpen(true);
+                          }
+                        }}
+                        onPageCountChange={(cnt) => updateTabPageCount(tab.id, cnt)}
+                      />
+                    ) : tab.doc.kind === "image" ? (
+                      <ImageWorkspaceViewer
+                        path={tab.doc.path}
+                        ocrMode={settings.ocr_mode}
+                        ocrLang={settings.ocr_lang || "latin"}
+                        gpuMode={settings.gpu_mode}
+                        isActivePane={isFocused}
+                        onDirtyChange={(d) => updateTabDirty(tab.id, d)}
+                        onSavedPath={(savedPath) => {
+                          if (savedPath && savedPath !== tab.doc.path) {
+                            openDocumentPath(savedPath, "new-tab");
+                          }
+                        }}
+                        onOpenNewTab={(pdfPath) => openDocumentPath(pdfPath, "new-tab")}
+                        onToast={pushToast}
+                      />
+                    ) : (
+                      <DirectSheetEditor
+                        ref={(inst) => {
+                          if (inst) editorRefsMap.current.set(tab.id, inst);
+                          else editorRefsMap.current.delete(tab.id);
+                        }}
+                        path={tab.doc.path}
+                        isFocusedPane={isFocused}
+                        onDirtyChange={(d) => updateTabDirty(tab.id, d)}
+                        onDocumentSaved={(savedPath) => {
+                          if (savedPath && savedPath !== tab.doc.path) {
+                            openDocumentPath(savedPath, "new-tab");
+                          }
+                        }}
+                        onExportedPdf={(pdfPath) => openDocumentPath(pdfPath, "new-tab")}
+                        onToast={pushToast}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Draggable Glass Splitter for Split View */}
+              {splitActive && (
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  onMouseDown={handleStartSplitDrag}
+                  title="Arrastra para redimensionar ambos documentos"
+                  style={{ order: 1 }}
+                  className="group relative z-20 flex w-[6px] shrink-0 cursor-col-resize items-center justify-center bg-[var(--glass-border)] transition-colors hover:bg-[var(--accent)]/60"
+                >
+                  <div className="h-10 w-[2px] rounded-full bg-[var(--glass-border-strong)] transition-colors group-hover:bg-white" />
+                </div>
+              )}
+            </div>
           )}
 
           {/* Bottom-left Stag AI Launcher when document is open & drawer is closed */}
@@ -689,7 +1017,7 @@ export default function App() {
               data-tip="Abrir mini-chat IA"
               data-tip-side="right"
               aria-label="Abrir mini-chat IA"
-              className="ai-stag-btn glass-elevated absolute bottom-4 left-4 z-30 flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl border border-emerald-500/45 shadow-[var(--shadow-glass)] transition-all duration-200 hover:scale-105 hover:border-emerald-400"
+              className="ai-stag-btn glass-elevated absolute bottom-4 left-4 z-30 flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl border border-emerald-500/45 shadow-[var(--shadow-glass)]"
             >
               <img
                 src={settings.theme === "dark" ? "/assets/logo_dark.png" : "/assets/logo_light.png"}
@@ -721,13 +1049,13 @@ export default function App() {
                 setActiveTool(null);
               }
             }}
-            onOpenDocument={openDocumentPath}
+            onOpenDocument={(p) => openDocumentPath(p, tabsRef.current.length > 0 ? "new-tab" : "replace")}
             onOpenConvertModal={() => setConvertModalOpen(true)}
             onToast={pushToast}
           />
         )}
 
-        {/* Right Glass Tool Rail (hidden cleanly on Home when no tool selected) */}
+        {/* Right Glass Tool Rail */}
         {showToolRail && (
           <RightToolRail
             activeTool={activeTool}
@@ -746,7 +1074,7 @@ export default function App() {
           onConverted={(convertedPath) => {
             setConvertModalOpen(false);
             pushToast("success", "Documento convertido. Abriendo editor…");
-            openDocumentPath(convertedPath);
+            openDocumentPath(convertedPath, "new-tab");
           }}
           onError={(msg) => pushToast("error", msg)}
         />

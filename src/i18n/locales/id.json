@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "Konversi halaman PDF menjadi slide PPTX",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "Konversi Word / Excel / PPTX melalui LibreOffice",
+  "tool_office_pdf_desc": "Konversi Word, Excel, PPTX, dan ODT ke PDF secara native",
   "tool_metadata_title": "Editor Metadata",
   "tool_metadata_desc": "Lihat dan edit properti dokumen PDF",
   "tool_page_numbers_title": "Nomor Halaman",

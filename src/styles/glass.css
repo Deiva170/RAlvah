@@ -32,6 +32,7 @@
     --scrollbar-thumb: rgba(255, 255, 255, 0.18);
     --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
     --canvas-backdrop: rgba(8, 10, 16, 0.38);
+    --editor-canvas-bg: #0c111b;
     --page-gap-bg: #0c111b;
     --modal-scrim: rgba(4, 6, 12, 0.58);
     color-scheme: dark;
@@ -69,6 +70,7 @@
     --scrollbar-thumb: rgba(15, 23, 42, 0.2);
     --scrollbar-thumb-hover: rgba(15, 23, 42, 0.34);
     --canvas-backdrop: rgba(226, 232, 240, 0.42);
+    --editor-canvas-bg: #e2e8f0;
     --page-gap-bg: #e2e8f0;
     --modal-scrim: rgba(15, 23, 42, 0.28);
     color-scheme: light;
@@ -133,21 +135,21 @@
     border-radius: 16px;
     box-shadow: 0 6px 22px rgba(0, 0, 0, 0.14), inset 0 1px 0 var(--glass-highlight);
     transition:
-      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 180ms ease,
-      border-color 180ms ease,
-      box-shadow 180ms ease;
+      transform 440ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 360ms ease,
+      border-color 360ms ease,
+      box-shadow 440ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .glass-card:hover {
     background: var(--glass-elevated);
     border-color: var(--glass-border-strong);
-    transform: translateY(-2px);
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.2), inset 0 1px 0 var(--glass-highlight);
+    transform: translateY(-4px) scale(1.012);
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.24), inset 0 1px 0 var(--glass-highlight);
   }
 
   .glass-card:active {
-    transform: translateY(0px) scale(0.99);
+    transform: translateY(-1px) scale(0.988);
   }
 
   .glass-btn {
@@ -373,19 +375,27 @@
 
   /* TipTap A4 paper editor styling */
   .ralvah-paper-sheet {
-    width: 100%;
-    max-width: 794px;
-    min-height: 1040px;
+    --sheet-w: 794px;
+    --sheet-h: 1123px;
+    --sheet-pad-t: 76px;
+    --sheet-pad-r: 76px;
+    --sheet-pad-b: 76px;
+    --sheet-pad-l: 76px;
+    width: var(--sheet-w);
+    min-height: var(--sheet-h);
+    flex-shrink: 0;
     background: #ffffff;
     color: #111827;
     border-radius: 6px;
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.14);
-    padding: 58px 66px;
+    padding: var(--sheet-pad-t) var(--sheet-pad-r) var(--sheet-pad-b) var(--sheet-pad-l);
+    transition: width 320ms cubic-bezier(0.16, 1, 0.3, 1), padding 320ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 260ms ease;
   }
 
   .ralvah-paper-sheet .ProseMirror {
+    display: flow-root;
     outline: none;
-    min-height: 920px;
+    min-height: 0;
     font-family: "Inter", "Segoe UI", system-ui, sans-serif;
     font-size: 10.5pt;
     line-height: 1.45;
@@ -488,13 +498,15 @@
     display: block;
     border: none;
     height: 28px;
-    margin: 3rem -66px;
+    margin: var(--sheet-pad-b, 76px) calc(-1 * var(--sheet-pad-r, 76px)) var(--sheet-pad-t, 76px) calc(-1 * var(--sheet-pad-l, 76px));
+    width: calc(100% + var(--sheet-pad-l, 76px) + var(--sheet-pad-r, 76px));
     background: var(--page-gap-bg);
-    border-top: 1px solid rgba(0, 0, 0, 0.12);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+    border-top: 1px solid rgba(15, 23, 42, 0.14);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
     box-shadow:
-      inset 0 6px 10px -8px rgba(0, 0, 0, 0.55),
-      inset 0 -6px 10px -8px rgba(0, 0, 0, 0.45);
+      inset 0 8px 10px -8px rgba(0, 0, 0, 0.42),
+      inset 0 -8px 10px -8px rgba(0, 0, 0, 0.28);
+    position: relative;
     user-select: none;
   }
 
@@ -583,32 +595,58 @@
   }
 
   .animate-glass-in {
-    animation: glassFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: glassFadeIn 580ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-view-in {
+    animation: viewSlideIn 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   .animate-modal-in {
-    animation: modalPopIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: modalPopIn 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   .animate-drawer-in {
-    animation: slideDrawerIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: slideDrawerIn 540ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   .animate-drawer-left-in {
-    animation: slideDrawerLeftIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: slideDrawerLeftIn 540ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   .animate-ai-chat-in {
-    animation: aiChatIn 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: aiChatIn 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-dropdown-in {
+    animation: dropdownPopIn 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    transform-origin: top right;
+  }
+
+  .animate-tab-in {
+    animation: tabEnterIn 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-split-in {
+    animation: splitPaneIn 540ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .stagger-card {
+    animation: glassFadeIn 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .ai-stag-btn {
+    transition: transform 460ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 420ms ease, border-color 380ms ease;
   }
 
   .ai-stag-btn:hover {
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22), 0 12px 30px rgba(0, 0, 0, 0.28);
+    transform: scale(1.06);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.24), 0 16px 36px rgba(0, 0, 0, 0.32);
   }
 
   .ai-stag-btn:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.42), 0 12px 30px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.44), 0 16px 36px rgba(0, 0, 0, 0.32);
   }
 
   /* PDF canvas subtle crisp shadow */
@@ -623,18 +661,29 @@
 @keyframes glassFadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(20px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes viewSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.984);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes modalPopIn {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(8px);
+    transform: scale(0.9) translateY(18px);
   }
   to {
     opacity: 1;
@@ -645,7 +694,7 @@
 @keyframes slideDrawerIn {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(44px);
   }
   to {
     opacity: 1;
@@ -656,7 +705,7 @@
 @keyframes slideDrawerLeftIn {
   from {
     opacity: 0;
-    transform: translateX(-18px);
+    transform: translateX(-44px);
   }
   to {
     opacity: 1;
@@ -667,7 +716,7 @@
 @keyframes aiChatIn {
   from {
     opacity: 0;
-    transform: scale(0.985) translateY(10px);
+    transform: scale(0.95) translateY(22px);
   }
   to {
     opacity: 1;
@@ -675,13 +724,54 @@
   }
 }
 
+@keyframes dropdownPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tabEnterIn {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateX(0);
+  }
+}
+
+@keyframes splitPaneIn {
+  from {
+    opacity: 0;
+    transform: translateX(32px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
 @keyframes tooltipIn {
   from {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.94);
   }
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

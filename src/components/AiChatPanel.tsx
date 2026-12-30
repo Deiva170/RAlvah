@@ -289,7 +289,7 @@ export default function AiChatPanel({
             </div>
           ) : (
             messages.map((m) => (
-              <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+              <div key={m.id} className={`animate-glass-in flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
                 <div
                   className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 ${
                     m.role === "user"
@@ -349,7 +349,7 @@ export default function AiChatPanel({
                   submit();
                 }
               }}
-              placeholder="Pide un cambio o pregunta…"
+              placeholder="Pide lo que necesites o pregunta lo que sea"
               className="max-h-32 flex-1 resize-none bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
             />
             <button
@@ -419,7 +419,7 @@ export default function AiChatPanel({
 
       {/* Optional dropdown sessions popover */}
       {historyOpen && (
-        <div className="glass-elevated animate-modal-in absolute top-14 z-30 w-full max-w-[360px] rounded-2xl p-2">
+        <div className="glass-elevated animate-dropdown-in absolute top-14 z-30 w-full max-w-[360px] rounded-2xl p-2" style={{ transformOrigin: "top center" }}>
           <div className="glass-scrollbar max-h-64 space-y-1 overflow-y-auto">
             {sessions.length === 0 ? (
               <p className="py-4 text-center text-xs text-[var(--text-muted)]">
@@ -547,7 +547,7 @@ export default function AiChatPanel({
                 submit();
               }
             }}
-            placeholder="Pregunta lo que sea o pide procesar tus documentos…"
+            placeholder="Pide lo que necesites o pregunta lo que sea"
             className="max-h-36 flex-1 resize-none bg-transparent py-1 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
           />
           <button

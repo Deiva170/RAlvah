@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "Преобразование страниц PDF в слайды PPTX",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "Конвертация Word / Excel / PPTX через LibreOffice",
+  "tool_office_pdf_desc": "Нативная конвертация Word, Excel, PPTX и ODT в PDF",
   "tool_metadata_title": "Редактор метаданных",
   "tool_metadata_desc": "Просмотр и редактирование свойств документа PDF",
   "tool_page_numbers_title": "Нумерация страниц",

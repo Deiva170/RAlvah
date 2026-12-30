@@ -1,10 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type OcrLang = "latin" | "auto" | "multi" | "cyrillic";
+
 export interface AppSettings {
   language: string;
   theme: "dark" | "light";
   recent_files: string[];
   ocr_mode: "flash" | "precise";
+  ocr_lang: OcrLang;
   gpu_mode: "auto" | "gpu" | "cpu";
   book_view: boolean;
   ai_enabled: boolean;
@@ -20,6 +23,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: "dark",
   recent_files: [],
   ocr_mode: "flash",
+  ocr_lang: "latin",
   gpu_mode: "auto",
   book_view: false,
   ai_enabled: false,
@@ -157,6 +161,7 @@ export interface OcrResult {
   text: string;
   pages: number;
   backend: string;
+  profile?: string;
   duration_ms: number;
 }
 
@@ -436,22 +441,25 @@ export function pdfToImages(
 export function runOcr(
   path: string,
   mode: "flash" | "precise",
-  gpuMode: "auto" | "gpu" | "cpu"
+  gpuMode: "auto" | "gpu" | "cpu",
+  ocrLang?: OcrLang
 ): Promise<OcrResult> {
-  return invoke<OcrResult>("run_ocr", { path, mode, gpuMode });
+  return invoke<OcrResult>("run_ocr", { path, mode, gpuMode, ocrLang });
 }
 
 export function saveSearchablePdf(
   path: string,
   outputPath: string,
   mode: "flash" | "precise",
-  gpuMode: "auto" | "gpu" | "cpu"
+  gpuMode: "auto" | "gpu" | "cpu",
+  ocrLang?: OcrLang
 ): Promise<string> {
   return invoke<string>("save_searchable_pdf", {
     path,
     outputPath,
     mode,
     gpuMode,
+    ocrLang,
   });
 }
 
@@ -459,14 +467,39 @@ export function batchOcrFolder(
   inputDir: string,
   outputDir: string,
   mode: "flash" | "precise",
-  gpuMode: "auto" | "gpu" | "cpu"
+  gpuMode: "auto" | "gpu" | "cpu",
+  ocrLang?: OcrLang
 ): Promise<string[]> {
   return invoke<string[]>("batch_ocr_folder", {
     inputDir,
     outputDir,
     mode,
     gpuMode,
+    ocrLang,
   });
+}
+
+export interface ImagePreviewPayload {
+  width: number;
+  height: number;
+  format: string;
+  file_size: number;
+  data_url: string;
+}
+
+export function loadImagePreview(path: string): Promise<ImagePreviewPayload> {
+  return invoke<ImagePreviewPayload>("load_image_preview", { path });
+}
+
+export function saveImageDataUrl(
+  path: string,
+  dataUrl: string
+): Promise<string> {
+  return invoke<string>("save_image_data_url", { path, dataUrl });
+}
+
+export function writeTempImageDataUrl(dataUrl: string): Promise<string> {
+  return invoke<string>("write_temp_image_data_url", { dataUrl });
 }
 
 export function aiChatTurn(request: AiChatRequest): Promise<AiChatResponse> {

@@ -502,7 +502,7 @@ fn build_tool_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "office_to_pdf",
-            description: "Convierte un documento Office (.docx, .xlsx, .pptx, .odt) a PDF mediante LibreOffice integrado.",
+            description: "Convierte un documento Office (.docx, .xlsx, .pptx, .odt, .odp, .rtf, .html, .md, .txt) a PDF con el motor nativo en Rust.",
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -514,12 +514,13 @@ fn build_tool_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "run_ocr",
-            description: "Ejecuta OCR offline (PaddleOCR) sobre un PDF o imagen y devuelve el texto extraído.",
+            description: "Ejecuta OCR offline multilingüe (PP-OCRv5) sobre un PDF o imagen y devuelve el texto extraído.",
             parameters: json!({
                 "type": "object",
                 "properties": {
                     "input_path": { "type": "string" },
-                    "mode": { "type": "string", "description": "flash o precise." }
+                    "mode": { "type": "string", "description": "flash o precise." },
+                    "language": { "type": "string", "description": "latin (32 idiomas, incluye español), auto, multi (CJK + latino) o cyrillic." }
                 }
             }),
         },
@@ -1297,10 +1298,12 @@ fn execute_tool_inner(
         "run_ocr" => {
             let input = state.resolve_path(s("input_path"))?;
             let mode = s("mode").unwrap_or(&state.ocr_mode);
-            let res = ocr::run_ocr(&input, mode, &state.gpu_mode)?;
+            let default_lang = crate::config::load_settings().ocr_lang;
+            let lang = s("language").unwrap_or(&default_lang);
+            let res = ocr::run_ocr_with_lang(&input, mode, &state.gpu_mode, lang)?;
             Ok((
-                json!({ "ok": true, "text": truncate_chars(&res.text, 16_000), "pages": res.pages, "backend": res.backend }),
-                format!("OCR completado ({} págs., {})", res.pages, res.backend),
+                json!({ "ok": true, "text": truncate_chars(&res.text, 16_000), "pages": res.pages, "backend": res.backend, "profile": res.profile }),
+                format!("OCR completado ({} págs., {}, {})", res.pages, res.profile, res.backend),
             ))
         }
         "pdf_info" => {

@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "Convierte páginas PDF en diapositivas PPTX",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "Convierte Word, Excel y PowerPoint mediante LibreOffice",
+  "tool_office_pdf_desc": "Convierte Word, Excel, PowerPoint y ODT a PDF de forma nativa",
   "tool_metadata_title": "Editor de metadatos",
   "tool_metadata_desc": "Consulta y edita las propiedades del documento PDF",
   "tool_page_numbers_title": "Números de página",

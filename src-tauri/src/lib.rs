@@ -6,6 +6,7 @@ pub mod ocr;
 pub mod office;
 pub mod pdf_layout;
 pub mod pdf_ops;
+pub mod pdf_render;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -66,6 +67,9 @@ pub fn run() {
             commands::run_ocr,
             commands::save_searchable_pdf,
             commands::batch_ocr_folder,
+            commands::load_image_preview,
+            commands::save_image_data_url,
+            commands::write_temp_image_data_url,
             commands::ai_chat_turn,
         ])
         .run(tauri::generate_context!())

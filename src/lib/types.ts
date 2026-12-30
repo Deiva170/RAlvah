@@ -29,6 +29,13 @@ export interface OpenDocument {
   kind: DocumentKind;
 }
 
+export interface WorkspaceTab {
+  id: string;
+  doc: OpenDocument;
+  dirty: boolean;
+  pdfPageCount: number;
+}
+
 export interface ToastItem {
   id: number;
   type: "success" | "error" | "info";

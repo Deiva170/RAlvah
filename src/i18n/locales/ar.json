@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "تحويل صفحات PDF إلى شرائح .pptx",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "تحويل Word / Excel / PPTX عبر LibreOffice",
+  "tool_office_pdf_desc": "تحويل Word وExcel وPowerPoint وODT إلى PDF محليًا",
   "tool_metadata_title": "محرر البيانات الوصفية",
   "tool_metadata_desc": "عرض وتحرير خصائص مستند PDF",
   "tool_page_numbers_title": "أرقام الصفحات",

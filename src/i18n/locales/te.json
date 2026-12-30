@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF పేజీలను .pptx స్లైడ్‌లుగా మార్చండి",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "LibreOffice ద్వారా Word / Excel / PPTXని మార్చండి",
+  "tool_office_pdf_desc": "Word, Excel, PPTX మరియు ODTని నేరుగా PDFగా మార్చండి",
   "tool_metadata_title": "మెటాడేటా ఎడిటర్",
   "tool_metadata_desc": "PDF పత్రం లక్షణాలను వీక్షించండి మరియు సవరించండి",
   "tool_page_numbers_title": "పేజీ సంఖ్యలు",

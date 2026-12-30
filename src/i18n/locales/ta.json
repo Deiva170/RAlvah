@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF பக்கங்களை PPTX ஸ்லைடுகளாக மாற்றவும்",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "LibreOffice வழியாக Word / Excel / PPTX ஐ மாற்றவும்",
+  "tool_office_pdf_desc": "Word, Excel, PPTX மற்றும் ODT ஐ நேரடியாக PDF ஆக மாற்றவும்",
   "tool_metadata_title": "மெட்டாடேட்டா திருத்தி",
   "tool_metadata_desc": "PDF ஆவணப் பண்புகளைக் கண்டு திருத்தவும்",
   "tool_page_numbers_title": "பக்க எண்கள்",

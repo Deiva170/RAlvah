@@ -247,6 +247,29 @@ export default function SettingsModal({
             </div>
           </div>
 
+          {/* OCR Language Profile (PP-OCRv5) */}
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <ScanText className="h-3.5 w-3.5" />
+              <span>Idioma / Perfil OCR (PP-OCRv5)</span>
+            </label>
+            <select
+              value={draft.ocr_lang || "latin"}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  ocr_lang: e.target.value as AppSettings["ocr_lang"],
+                }))
+              }
+              className="glass-select"
+            >
+              <option value="latin">Latino (32 idiomas: ES, EN, PT, FR, DE…)</option>
+              <option value="auto">Auto multilingüe (Latino → fallback CJK)</option>
+              <option value="multi">CJK + Latino (Chino, Japonés, Inglés)</option>
+              <option value="cyrillic">Cirílico (Ruso, Ucraniano, Búlgaro)</option>
+            </select>
+          </div>
+
           {/* GPU Mode */}
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">

@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "Chuyển đổi trang PDF thành slide PPTX",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "Chuyển đổi Word / Excel / PPTX qua LibreOffice",
+  "tool_office_pdf_desc": "Chuyển đổi Word, Excel, PPTX và ODT sang PDF gốc",
   "tool_metadata_title": "Trình chỉnh sửa siêu dữ liệu",
   "tool_metadata_desc": "Xem và chỉnh sửa thuộc tính tài liệu PDF",
   "tool_page_numbers_title": "Số trang",

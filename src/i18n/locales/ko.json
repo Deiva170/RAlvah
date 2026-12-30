@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF 페이지를 PPTX 슬라이드로 변환",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "LibreOffice를 통해 Word / Excel / PPTX 변환",
+  "tool_office_pdf_desc": "Word / Excel / PPTX / ODT를 네이티브로 PDF 변환",
   "tool_metadata_title": "메타데이터 편집기",
   "tool_metadata_desc": "PDF 문서 속성 보기 및 편집",
   "tool_page_numbers_title": "페이지 번호",

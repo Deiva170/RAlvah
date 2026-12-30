@@ -37,6 +37,7 @@ import {
   addPageNumbers,
   addSignature,
   addWatermark,
+  aiChatTurn,
   batchOcrFolder,
   comparePdfs,
   compressPdf,
@@ -66,6 +67,7 @@ import {
   type CompressResult,
   type EditableTargetFormat,
   type HardwareInfo,
+  type OcrLang,
   type OcrResult,
   type PdfInfo,
 } from "../lib/api";
@@ -134,7 +136,10 @@ export default function ToolInspectorPanel({
 
   // Common OCR state
   const [ocrMode, setOcrMode] = useState<"flash" | "precise">(settings.ocr_mode);
+  const [ocrLang, setOcrLang] = useState<OcrLang>(settings.ocr_lang || "latin");
   const [ocrResult, setOcrResult] = useState<OcrResult | null>(null);
+  const [ocrRawBackup, setOcrRawBackup] = useState<string | null>(null);
+  const [aiPolishing, setAiPolishing] = useState(false);
 
   // Merge state
   const [mergeList, setMergeList] = useState<string[]>(activePdfPath ? [activePdfPath] : []);
@@ -224,6 +229,10 @@ export default function ToolInspectorPanel({
   useEffect(() => {
     setOcrMode(settings.ocr_mode);
   }, [settings.ocr_mode]);
+
+  useEffect(() => {
+    setOcrLang(settings.ocr_lang || "latin");
+  }, [settings.ocr_lang]);
 
   useEffect(() => {
     if (activePdfPath) {
@@ -367,17 +376,34 @@ export default function ToolInspectorPanel({
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Idioma / perfil (PP-OCRv5)
+              </label>
+              <select
+                value={ocrLang}
+                onChange={(e) => setOcrLang(e.target.value as OcrLang)}
+                className="glass-select h-8 py-0 text-xs"
+              >
+                <option value="latin">Latino (32 idiomas: ES, EN, PT…)</option>
+                <option value="auto">Auto multilingüe (Latino → CJK)</option>
+                <option value="multi">CJK + Latino (Chino, Japonés)</option>
+                <option value="cyrillic">Cirílico (Ruso, Ucraniano…)</option>
+              </select>
+            </div>
+
             <button
               type="button"
               disabled={busy || !activeDoc}
               onClick={() =>
                 runAction(async () => {
                   if (!activeDoc) return;
-                  const res = await runOcr(activeDoc.path, ocrMode, settings.gpu_mode);
+                  const res = await runOcr(activeDoc.path, ocrMode, settings.gpu_mode, ocrLang);
                   setOcrResult(res);
+                  setOcrRawBackup(null);
                   onToast(
                     "success",
-                    `OCR completado (${res.pages} págs. en ${(res.duration_ms / 1000).toFixed(1)}s · ${res.backend}).`
+                    `OCR completado (${res.pages} págs. en ${(res.duration_ms / 1000).toFixed(1)}s · ${res.profile || res.backend}).`
                   );
                 })
               }
@@ -391,7 +417,7 @@ export default function ToolInspectorPanel({
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                   <span>
-                    {ocrResult.pages} págs. · {ocrResult.backend} ·{" "}
+                    {ocrResult.pages} págs. · {ocrResult.profile || ocrResult.backend} ·{" "}
                     {(ocrResult.duration_ms / 1000).toFixed(1)}s
                   </span>
                 </div>
@@ -401,6 +427,59 @@ export default function ToolInspectorPanel({
                   rows={9}
                   className="glass-textarea glass-scrollbar font-mono text-[11px] leading-relaxed"
                 />
+                {settings.ai_enabled && settings.ai_api_key.trim().length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={aiPolishing || !ocrResult.text.trim()}
+                      onClick={async () => {
+                        setAiPolishing(true);
+                        try {
+                          const baseText = ocrRawBackup ?? ocrResult.text;
+                          const aiRes = await aiChatTurn({
+                            messages: [
+                              {
+                                role: "user",
+                                content:
+                                  "Corrige únicamente errores evidentes de OCR (tildes, ñ, letras confundidas y puntuación) manteniendo el idioma original, los saltos de línea y exactamente los encabezados `=== Página N ===` y `--- Imagen N ---`. No agregues explicaciones, devuelve SOLO el texto corregido:\n\n" +
+                                  baseText,
+                              },
+                            ],
+                          });
+                          if (aiRes.reply?.trim()) {
+                            if (ocrRawBackup === null) setOcrRawBackup(ocrResult.text);
+                            setOcrResult({ ...ocrResult, text: aiRes.reply.trim() });
+                            onToast("success", "Texto OCR pulido con IA.");
+                          }
+                        } catch (err) {
+                          onToast("error", formatErrorMessage(err));
+                        } finally {
+                          setAiPolishing(false);
+                        }
+                      }}
+                      className="glass-btn flex-1 border-emerald-500/40 text-xs text-emerald-400 hover:border-emerald-400"
+                    >
+                      {aiPolishing ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      <span>Mejorar con IA</span>
+                    </button>
+                    {ocrRawBackup !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOcrResult({ ...ocrResult, text: ocrRawBackup });
+                          setOcrRawBackup(null);
+                        }}
+                        className="glass-btn text-xs"
+                      >
+                        Original
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -447,7 +526,7 @@ export default function ToolInspectorPanel({
                       filters: [{ name: "PDF", extensions: ["pdf"] }],
                     });
                     if (!out) return;
-                    const res = await saveSearchablePdf(base, out, ocrMode, settings.gpu_mode);
+                    const res = await saveSearchablePdf(base, out, ocrMode, settings.gpu_mode, ocrLang);
                     onToast("success", `PDF buscable creado: ${getBaseName(res)}`);
                     onOpenDocument(res);
                   })
@@ -1818,7 +1897,8 @@ export default function ToolInspectorPanel({
                     batchInDir,
                     batchOutDir,
                     ocrMode,
-                    settings.gpu_mode
+                    settings.gpu_mode,
+                    ocrLang
                   );
                   setBatchResult(files);
                   onToast("success", `OCR por lotes completado (${files.length} archivos).`);

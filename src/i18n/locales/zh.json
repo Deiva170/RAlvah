@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "将 PDF 页面转换为 PPTX 幻灯片",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "通过 LibreOffice 转换 Word / Excel / PPTX",
+  "tool_office_pdf_desc": "原生将 Word / Excel / PPTX / ODT 转换为 PDF",
   "tool_metadata_title": "元数据编辑器",
   "tool_metadata_desc": "查看并编辑 PDF 文档属性",
   "tool_page_numbers_title": "页码",

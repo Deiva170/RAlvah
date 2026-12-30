@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF পৃষ্ঠাগুলোকে PPTX স্লাইডে রূপান্তর করুন",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "LibreOffice-এর মাধ্যমে Word / Excel / PPTX রূপান্তর করুন",
+  "tool_office_pdf_desc": "Word, Excel, PPTX ও ODT সরাসরি PDF-এ রূপান্তর করুন",
   "tool_metadata_title": "মেটাডেটা সম্পাদক",
   "tool_metadata_desc": "PDF নথির বৈশিষ্ট্য দেখুন এবং সম্পাদনা করুন",
   "tool_page_numbers_title": "পৃষ্ঠা নম্বর",

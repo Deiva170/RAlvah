@@ -224,10 +224,10 @@ export default function WelcomeView({
           data-tip="Volver al inicio"
           data-tip-side="left"
           aria-label="Volver al inicio"
-          className={`ai-stag-btn glass-panel absolute right-4 top-3.5 z-30 flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-500/40 shadow-[var(--shadow-glass)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`ai-stag-btn glass-panel absolute right-4 top-3.5 z-30 flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-500/40 shadow-[var(--shadow-glass)] transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
             showAiChat
-              ? "translate-y-0 scale-100 opacity-100"
-              : "pointer-events-none -translate-y-2 scale-75 opacity-0"
+              ? "translate-y-0 scale-100 rotate-0 opacity-100"
+              : "pointer-events-none -translate-y-3.5 scale-75 -rotate-12 opacity-0"
           }`}
         >
           <img
@@ -242,7 +242,7 @@ export default function WelcomeView({
       {/* Left Glass Recent Documents History Sidebar */}
       {historyOpen && (
         <aside
-          className="glass-panel flex h-full w-[264px] shrink-0 flex-col border-y-0 border-l-0"
+          className="glass-panel animate-drawer-left-in flex h-full w-[264px] shrink-0 flex-col border-y-0 border-l-0"
           style={{ borderRadius: 0 }}
         >
           <div className="flex h-12 shrink-0 select-none items-center justify-between border-b border-[var(--glass-border)] px-3.5">
@@ -355,9 +355,9 @@ export default function WelcomeView({
       <div className="relative h-full min-w-0 flex-1 overflow-hidden">
         {/* Normal Home Hero */}
         <div
-          className={`glass-scrollbar absolute inset-0 flex flex-col items-center overflow-y-auto px-6 py-8 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:py-10 ${
+          className={`glass-scrollbar absolute inset-0 flex flex-col items-center overflow-y-auto px-6 py-8 transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] md:py-10 ${
             showAiChat
-              ? "pointer-events-none translate-y-3 scale-[0.97] opacity-0"
+              ? "pointer-events-none translate-y-5 scale-[0.95] opacity-0"
               : "translate-y-0 scale-100 opacity-100"
           }`}
         >
@@ -479,7 +479,8 @@ export default function WelcomeView({
                     key={`${action.id}-${idx}`}
                     type="button"
                     onClick={() => onQuickAction(action.id)}
-                    className="glass-card flex flex-col items-start gap-2.5 p-4 text-left"
+                    style={{ animationDelay: `${idx * 55}ms` }}
+                    className="glass-card stagger-card flex flex-col items-start gap-2.5 p-4 text-left"
                   >
                     <div
                       className="flex h-9 w-9 items-center justify-center rounded-xl"

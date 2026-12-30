@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF पृष्ठों को PPTX स्लाइड में बदलें",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "LibreOffice के माध्यम से Word / Excel / PPTX बदलें",
+  "tool_office_pdf_desc": "Word, Excel, PPTX और ODT को सीधे PDF में बदलें",
   "tool_metadata_title": "मेटाडेटा संपादक",
   "tool_metadata_desc": "PDF दस्तावेज़ के गुण देखें और संपादित करें",
   "tool_page_numbers_title": "पृष्ठ संख्या",

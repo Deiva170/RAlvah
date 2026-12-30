@@ -28,7 +28,7 @@
   "tool_pdf_ppt_title": "PDF → PowerPoint",
   "tool_pdf_ppt_desc": "PDF ページを PPTX スライドに変換",
   "tool_office_pdf_title": "Office → PDF",
-  "tool_office_pdf_desc": "LibreOffice 経由で Word / Excel / PPTX を変換",
+  "tool_office_pdf_desc": "Word / Excel / PPTX / ODT をネイティブに PDF へ変換",
   "tool_metadata_title": "メタデータ編集",
   "tool_metadata_desc": "PDF ドキュメントのプロパティを表示・編集",
   "tool_page_numbers_title": "ページ番号",

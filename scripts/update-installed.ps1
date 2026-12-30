@@ -48,19 +48,29 @@ if ($procs) {
     Start-Sleep -Milliseconds 600
 }
 
-# Copy updated RAlvah.exe (leaving LibreOfficePortable untouched!)
+# Copy updated RAlvah.exe
 $TargetExe = Join-Path $InstallDir "RAlvah.exe"
 Copy-Item -Path $BuildExe -Destination $TargetExe -Force
 
-# Sync changed DLLs/models only if newer
+# Sync runtime DLLs (DirectML.dll and pdfium.dll only; exclude internal cdylib)
 $RelDir = Split-Path -Parent $BuildExe
-Get-ChildItem -Path $RelDir -Filter "*.dll" -ErrorAction SilentlyContinue | ForEach-Object {
-    $dest = Join-Path $InstallDir $_.Name
-    if ((-not (Test-Path $dest)) -or ($_.LastWriteTimeUtc -gt (Get-Item $dest).LastWriteTimeUtc)) {
-        Copy-Item -Path $_.FullName -Destination $dest -Force
+$DmlSrc = Join-Path $RelDir "DirectML.dll"
+if (Test-Path $DmlSrc) {
+    $dmlDst = Join-Path $InstallDir "DirectML.dll"
+    if ((-not (Test-Path $dmlDst)) -or ((Get-Item $DmlSrc).LastWriteTimeUtc -gt (Get-Item $dmlDst).LastWriteTimeUtc)) {
+        Copy-Item -Path $DmlSrc -Destination $dmlDst -Force
     }
 }
 
+$PdfiumSrc = Join-Path $ProjectRoot "src-tauri\resources\pdfium.dll"
+if (Test-Path $PdfiumSrc) {
+    $pdfiumDst = Join-Path $InstallDir "pdfium.dll"
+    if ((-not (Test-Path $pdfiumDst)) -or ((Get-Item $PdfiumSrc).LastWriteTimeUtc -gt (Get-Item $pdfiumDst).LastWriteTimeUtc)) {
+        Copy-Item -Path $PdfiumSrc -Destination $pdfiumDst -Force
+    }
+}
+
+# Sync OCR models only if newer
 $ModelsSrc = Join-Path $ProjectRoot "src-tauri\resources\models"
 $ModelsDst = Join-Path $InstallDir "resources\models"
 if (Test-Path $ModelsSrc) {
@@ -73,28 +83,13 @@ if (Test-Path $ModelsSrc) {
     }
 }
 
-# Repair LibreOfficePortable if missing or incomplete (missing DLLs cause exit -1073741515)
+# Remove obsolete LibreOfficePortable folder (replaced by pure-Rust PDF engine)
 $LoDst = Join-Path $InstallDir "LibreOfficePortable"
-$LoProg = Join-Path $LoDst "App\libreoffice\program"
-$loOk = (Test-Path (Join-Path $LoProg "soffice.exe")) -and
-        (Test-Path (Join-Path $LoProg "sal3.dll")) -and
-        (Test-Path (Join-Path $LoProg "mergedlo.dll")) -and
-        ((Get-ChildItem $LoProg -File -ErrorAction SilentlyContinue).Count -ge 160)
-
-if (-not $loOk) {
-    $loSources = @(
-        (Join-Path $ProjectRoot "dist\RAlvah\LibreOfficePortable"),
-        "c:\Users\PC\Documents\A Projects\AlvaPDF\dist\AlvaPDF\LibreOfficePortable"
-    )
-    $loSrc = $loSources | Where-Object { Test-Path (Join-Path $_ "App\libreoffice\program\sal3.dll") } | Select-Object -First 1
-    if ($loSrc) {
-        Write-Host "Repairing incomplete LibreOfficePortable from: $loSrc"
-        if (Test-Path $LoDst) { Remove-Item $LoDst -Recurse -Force }
-        Copy-Item -Path $loSrc -Destination $LoDst -Recurse -Force
-        Write-Host ("LO_REPAIRED files=" + (Get-ChildItem (Join-Path $LoDst "App\libreoffice\program") -File).Count)
-    } else {
-        Write-Warning "Could not locate a complete LibreOfficePortable backup to repair $LoDst"
-    }
+if (Test-Path $LoDst) {
+    $loBytes = (Get-ChildItem -Path $LoDst -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+    $loMb = [Math]::Round(($loBytes / 1MB), 2)
+    Remove-Item -Path $LoDst -Recurse -Force
+    Write-Host "REMOVED_OBSOLETE_LIBREOFFICE_MB=$loMb"
 }
 
 $Updated = Get-Item $TargetExe
