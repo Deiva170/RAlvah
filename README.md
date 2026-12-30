@@ -76,11 +76,9 @@ To stage the installer payload (`RAlvah.exe`, `DirectML.dll`, `pdfium.dll`, and 
 
 1. **v3.1.0 — High-Fidelity PDF → Document Conversion Engine:** ✅ *Completed* — Unified 4-stage PDFium geometric pipeline for `.docx`, `.odt`, `.html`, `.xlsx`, and `.pptx`.
 2. **v3.2.0 — Optional AI Assistant (BYOK — API Key):** ✅ *Completed* — Lightweight Rust HTTP client (`reqwest` + `rustls`), explicit `¿Confirmar?` activation, animated Glass chat, mini-chat drawer, tutorial, and 26 live tools.
-3. **v3.3.0 — Zero LibreOffice, PP-OCRv5 & Multi-View Studio:** ✅ *Completed* — Pure-Rust `krilla` Office/HTML → PDF & PDF/A-2b engine (`−62.6%` installer size), native ODT/ODP/RTF, multilingual PP-OCRv5, 4-tab + Split View workspace, and integrated Image Viewer/Editor.
-4. **`ralvah-lib` — Standalone MIT Rust Crates (`ralvah-pdf`, `ralvah-ocr`, `ralvah-office`):** 🚧 *In Progress (separate repo)* — Independently decoupled Rust libraries extracted from RAlvah for reuse across GitHub and `crates.io`.
-5. **v3.4.0 — Windows Portable Edition:** 📋 *Planned* — Zero-install self-contained portable package with local settings/history stored alongside `RAlvah.exe` (USB-friendly, zero `%APPDATA%` footprint).
-6. **v3.5.0 — Native Linux Edition:** 📋 *Planned* — Cross-platform Linux desktop builds (`.AppImage` / `.deb`) using `libpdfium.so`, CPU-only PP-OCRv5 (no DirectML dependency), and native system font rendering.
-7. **v4.0.0 — `ralvah-headless` (AI-First Server Edition):** 🚧 *In Progress (separate repo)* — Zero-GUI Rust server binary (**MCP server**, **REST API + OpenAPI**, **JSON CLI**, and **Docker** image) powered by `ralvah-lib` for office servers, VPS, and AI agents.
+3. **v3.3.0 — Zero LibreOffice, PP-OCRv5 & Multi-View Studio:** ✅ *Completed* — Pure-Rust `krilla` Office/HTML → PDF & PDF/A-2b engine (`−61.9%` installer size), native ODT/ODP/RTF, multilingual PP-OCRv5, 4-tab + Split View workspace, and integrated Image Viewer/Editor.
+4. **v3.4.0 — Windows Portable Edition:** 📋 *Planned* — Zero-install self-contained portable package with local settings/history stored alongside `RAlvah.exe` (USB-friendly, zero `%APPDATA%` footprint).
+5. **v3.5.0 — Native Linux Edition:** 📋 *Planned* — Cross-platform Linux desktop builds (`.AppImage` / `.deb`) using `libpdfium.so`, CPU-only PP-OCRv5 (no DirectML dependency), and native system font rendering.
 
 ## License
 
