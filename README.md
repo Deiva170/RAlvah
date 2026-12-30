@@ -6,15 +6,18 @@ Zero Python runtime, zero telemetry, zero subscriptions, and no file size limits
 
 > **Legacy Python edition:** The original Python codebase (`AlvaPDF`) is preserved on the [`legacy-python`](../../tree/legacy-python) branch and tagged as `v1.0.0-python-legacy`.
 
-## Performance: AlvaPDF (Python) vs. RAlvah v3.0.0 (Rust)
+## Performance: AlvaPDF (Python) vs. RAlvah v3.3.0 (Pure Rust)
 
-| Metric | AlvaPDF (Python v1/v2) | RAlvah v3.0.0 (Rust + Tauri v2) | Improvement |
+Measured on Windows 11 (median of 3 runs for startup/RAM; release binary for conversion):
+
+| Metric | AlvaPDF (Python / LibreOffice) | RAlvah v3.3.0 (Pure Rust + Tauri v2) | Improvement |
 | :--- | ---: | ---: | :--- |
-| Cold startup time | `1,181 ms` | **`61 ms`** | **~19× faster** |
-| Main process private RAM | `96.4 MB` | **`11.9 MB`** | **~8× lower** *(+ WebView2 UI while open)* |
-| Core size & file count | `347.5 MiB` (`2,212` files) | **`86.8 MiB`** (`7` files) | **~4× leaner** |
-| Installed footprint (complete app) | `519.58 MiB` *(w/ LibreOffice)* | **`120.84 MiB`** *(pure Rust)* | **`−76.7%`** (`−401.20 MiB`) |
-| Complete installer (PP-OCRv5 + pure-Rust Office/PDF) | `170.87 MiB` *(w/ LibreOffice)* | **`63.93 MiB`** (`zip` fast mode) | **`−62.6%`**, zero LibreOffice |
+| Cold startup time | `1,181 ms` | **`45 ms`** *(runs: 124 / 45 / 31 ms)* | **~26× faster** |
+| Main process private RAM | `96.4 MB` | **`5.68 MB`** *(WS `25.67 MB` + WebView2 UI)* | **~17× lower** |
+| App payload size & files | `347.5 MiB` (`2,212` files) | **`116.51 MiB`** (`11` files, incl. PP-OCRv5 + DirectML + PDFium) | **~3× smaller / 201× fewer files** |
+| Installed footprint (complete app) | `519.58 MiB` *(w/ LibreOffice)* | **`120.83 MiB`** (`13` files, pure Rust) | **`−76.7%`** (`−398.75 MiB`) |
+| Complete Windows installer | `170.87 MiB` *(w/ LibreOffice)* | **`63.94 MiB`** (`67,040,971` B, `zip` fast mode) | **`−62.6%`**, zero LibreOffice |
+| Office/HTML → PDF (cold) | `12,136 ms` *(headless `soffice` HTML → PDF)* | **`~120 ms`** *(full 2-page + landscape DOCX → PDF + PDFium check + PNG)* | **~100× faster** |
 
 ## Key Features in v3.3.0
 
