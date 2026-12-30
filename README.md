@@ -10,11 +10,11 @@ Zero Python runtime, zero telemetry, zero subscriptions, and no file size limits
 
 | Metric | AlvaPDF (Python v1/v2) | RAlvah v3.3.0 (Rust + Tauri v2) | Improvement |
 | :--- | ---: | ---: | :--- |
-| Cold startup time | `1,181 ms` | **`45 ms`** | **~26× faster** |
-| Main process private RAM | `96.4 MB` | **`5.68 MB`** | **~17× lower** *(+ WebView2 UI while open)* |
-| Core size & file count | `347.5 MiB` (`2,212` files) | **`116.51 MiB`** (`11` files) | **~3× leaner** *(201× fewer files)* |
-| Installed footprint (complete app) | `519.58 MiB` *(w/ LibreOffice)* | **`120.83 MiB`** *(pure Rust)* | **`−76.7%`** (`−398.75 MiB`) |
-| Complete installer (PP-OCRv5 + pure-Rust Office/PDF) | `170.87 MiB` *(w/ LibreOffice)* | **`63.94 MiB`** (`zip` fast mode) | **`−62.6%`**, zero LibreOffice |
+| Cold startup time | `1,181 ms` | **`143 ms`** | **~8× faster** |
+| Main process private RAM | `96.4 MB` | **`12.0 MB`** | **~8× lower** *(+ WebView2 UI while open)* |
+| Core size & file count | `347.5 MiB` (`2,212` files) | **`117.63 MiB`** (`11` files) | **~3× leaner** *(201× fewer files)* |
+| Installed footprint (complete app) | `519.58 MiB` *(w/ LibreOffice)* | **`121.96 MiB`** *(pure Rust)* | **`−76.5%`** (`−397.62 MiB`) |
+| Complete installer (PP-OCRv5 + pure-Rust Office/PDF) | `170.87 MiB` *(w/ LibreOffice)* | **`65.05 MiB`** (`zip` fast mode) | **`−61.9%`**, zero LibreOffice |
 
 ## Key Features in v3.3.0
 
