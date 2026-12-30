@@ -110,7 +110,7 @@ export default function SettingsModal({
                 {t("Settings")}
               </h2>
               <p className="text-[11px] text-[var(--text-muted)]">
-                RAlvah v3.2.0 — Preferencias locales
+                RAlvah v3.3.0 — Preferencias locales
               </p>
             </div>
           </div>
