@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { readFileBytes } from "../lib/api";
+import { pdfGetLayout, pdfRenderPage, type PdfPageSize } from "../lib/api";
 import {
   AlertTriangle,
   BookOpen,
@@ -19,8 +17,6 @@ import {
 import { formatErrorMessage } from "../lib/types";
 import { t } from "../i18n";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
-
 interface PdfContinuousViewerProps {
   path: string;
   bookView: boolean;
@@ -32,37 +28,54 @@ interface PdfContinuousViewerProps {
   onPageCountChange?: (count: number) => void;
 }
 
-interface PageSize {
-  width: number;
-  height: number;
-}
-
-interface PdfPageCanvasProps {
-  pdfDoc: pdfjsLib.PDFDocumentProxy;
+interface PdfPageImageProps {
+  path: string;
   pageNumber: number;
-  baseSize: PageSize;
+  baseSize: PdfPageSize;
   zoom: number;
   scrollRootRef: React.RefObject<HTMLDivElement | null>;
   onVisibilityChange: (pageNumber: number, ratio: number) => void;
 }
 
-function PdfPageCanvas({
-  pdfDoc,
+function PdfPageImage({
+  path,
   pageNumber,
   baseSize,
   zoom,
   scrollRootRef,
   onVisibilityChange,
-}: PdfPageCanvasProps) {
+}: PdfPageImageProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
   const [shouldRender, setShouldRender] = useState(pageNumber <= 2);
+  const [imgSrc, setImgSrc] = useState<string | null>(null);
   const [renderedKey, setRenderedKey] = useState<string>("");
 
   const displayWidth = Math.max(120, Math.round(baseSize.width * zoom));
   const displayHeight = Math.max(160, Math.round(baseSize.height * zoom));
-  const currentKey = `${pageNumber}@${zoom.toFixed(3)}`;
+  const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2.5);
+  const currentKey = `${path}|${pageNumber}@${zoom.toFixed(3)}@${dpr.toFixed(2)}`;
+
+  // Revoke any active object URL when unmounting
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  // Reset image when switching documents
+  useEffect(() => {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+    setImgSrc(null);
+    setRenderedKey("");
+    setShouldRender(pageNumber <= 2);
+  }, [path, pageNumber]);
 
   // Lazy load trigger with generous rootMargin so adjacent pages are pre-rendered
   useEffect(() => {
@@ -89,7 +102,7 @@ function PdfPageCanvas({
     return () => lazyObserver.disconnect();
   }, [scrollRootRef]);
 
-  // Visibility tracker to update "Página X / N" automatically on scroll
+  // Visibility tracker to update "Page X / N" automatically on scroll
   useEffect(() => {
     const el = wrapperRef.current;
     const root = scrollRootRef.current;
@@ -114,76 +127,40 @@ function PdfPageCanvas({
     };
   }, [onVisibilityChange, pageNumber, scrollRootRef]);
 
-  // Crisp HiDPI canvas render with proper cancellation on zoom change / unmount
+  // Fetch native PDFium rasterized PNG bytes from Rust (debounced slightly on zoom changes)
   useEffect(() => {
     if (!shouldRender) return;
     if (renderedKey === currentKey) return;
 
     let cancelled = false;
-    const render = async () => {
+    const delayMs = imgSrc ? 70 : 0;
+
+    const timer = window.setTimeout(async () => {
       try {
-        const page = await pdfDoc.getPage(pageNumber);
+        const bytes = await pdfRenderPage(path, pageNumber, zoom, dpr);
         if (cancelled) return;
-
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-
-        const ctx = canvas.getContext("2d", { alpha: false });
-        if (!ctx) return;
-
-        if (renderTaskRef.current) {
-          try {
-            renderTaskRef.current.cancel();
-          } catch {
-            // ignore
-          }
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        const nextUrl = URL.createObjectURL(new Blob([copy], { type: "image/png" }));
+        const prevUrl = blobUrlRef.current;
+        blobUrlRef.current = nextUrl;
+        setImgSrc(nextUrl);
+        setRenderedKey(currentKey);
+        if (prevUrl) {
+          window.setTimeout(() => URL.revokeObjectURL(prevUrl), 250);
         }
-
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-        const viewport = page.getViewport({ scale: zoom });
-        canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
-        canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, viewport.width, viewport.height);
-
-        const task = page.render({
-          canvasContext: ctx,
-          viewport,
-        });
-        renderTaskRef.current = task;
-        await task.promise;
-
-        if (!cancelled) {
-          setRenderedKey(currentKey);
-        }
-      } catch (err) {
-        const name = (err as { name?: string })?.name;
-        if (name !== "RenderingCancelledException") {
-          // silently keep frame stable
-        }
+      } catch {
+        // Keep previous frame stable if zoom changed mid-flight
       }
-    };
-
-    render();
+    }, delayMs);
 
     return () => {
       cancelled = true;
-      if (renderTaskRef.current) {
-        try {
-          renderTaskRef.current.cancel();
-        } catch {
-          // ignore
-        }
-        renderTaskRef.current = null;
-      }
+      window.clearTimeout(timer);
     };
-  }, [currentKey, pageNumber, pdfDoc, renderedKey, shouldRender, zoom]);
+  }, [currentKey, dpr, imgSrc, pageNumber, path, renderedKey, shouldRender, zoom]);
 
-  const isLoaded = renderedKey === currentKey;
+  const hasImage = imgSrc !== null;
 
   return (
     <div
@@ -195,12 +172,16 @@ function PdfPageCanvas({
         height: `${displayHeight}px`,
       }}
     >
-      <canvas
-        ref={canvasRef}
-        className="block h-full w-full"
-        style={{ opacity: isLoaded ? 1 : 0.08, transition: "opacity 160ms ease" }}
-      />
-      {!isLoaded && (
+      {hasImage && (
+        <img
+          src={imgSrc}
+          alt={t("pdf_page_n", pageNumber)}
+          draggable={false}
+          className="block h-full w-full select-none object-fill"
+          style={{ transition: "opacity 140ms ease" }}
+        />
+      )}
+      {!hasImage && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white text-slate-400">
           <Loader2 className="h-5 w-5 animate-spin opacity-60" />
           <span className="text-[11px] font-medium">{t("pdf_page_n", pageNumber)}</span>
@@ -210,7 +191,7 @@ function PdfPageCanvas({
   );
 }
 
-const DEFAULT_PAGE_SIZE: PageSize = { width: 595.28, height: 841.89 };
+const DEFAULT_PAGE_SIZE: PdfPageSize = { width: 595.28, height: 841.89 };
 
 export default function PdfContinuousViewer({
   path,
@@ -224,11 +205,9 @@ export default function PdfContinuousViewer({
 }: PdfContinuousViewerProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const visibilityMapRef = useRef<Map<number, number>>(new Map());
-  const loadingDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const prevBookViewRef = useRef(bookView);
 
-  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
-  const [pageSizes, setPageSizes] = useState<PageSize[]>([]);
+  const [pageSizes, setPageSizes] = useState<PdfPageSize[]>([]);
   const [pageCount, setPageCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
@@ -245,7 +224,7 @@ export default function PdfContinuousViewer({
     }
   }, [bookView]);
 
-  // Load PDF bytes cleanly through Tauri FS plugin (zero CORS / asset-protocol issues)
+  // Load exact page dimensions directly from native Rust PDFium engine
   useEffect(() => {
     let cancelled = false;
     visibilityMapRef.current.clear();
@@ -254,52 +233,23 @@ export default function PdfContinuousViewer({
       setLoading(true);
       setErrorMsg(null);
       setIsEncrypted(false);
-      setPdfDoc(null);
       setPageSizes([]);
       setPageCount(0);
       setCurrentPage(1);
       setPageInput("1");
 
-      if (loadingDocRef.current) {
-        try {
-          await loadingDocRef.current.destroy();
-        } catch {
-          // ignore
-        }
-        loadingDocRef.current = null;
-      }
-
       try {
-        const bytes = await readFileBytes(path);
+        const layout = await pdfGetLayout(path);
         if (cancelled) return;
 
-        // Pass a copy because pdf.js may detach the buffer when sending to worker
-        const task = pdfjsLib.getDocument({ data: bytes.slice() });
-        const doc = await task.promise;
-        if (cancelled) {
-          await doc.destroy();
-          return;
-        }
+        const sizes = layout.pages.length > 0 ? layout.pages : [DEFAULT_PAGE_SIZE];
+        const total = layout.page_count;
 
-        loadingDocRef.current = doc;
-        const total = doc.numPages;
-
-        // Measure first page immediately, then sample exact sizes for all pages
-        // (very fast metadata read; keeps scrollbar heights & jump positions accurate)
-        const sizes: PageSize[] = new Array(total).fill(DEFAULT_PAGE_SIZE);
-        const firstPage = await doc.getPage(1);
-        const firstVp = firstPage.getViewport({ scale: 1 });
-        const baseFallback = { width: firstVp.width, height: firstVp.height };
-        sizes[0] = baseFallback;
-        for (let i = 1; i < total; i++) {
-          sizes[i] = baseFallback;
-        }
-
-        // Compute ideal initial zoom (105% for Book View, fit-width capped at 150% for single page)
         if (bookView) {
           setZoom(1.05);
         } else {
           const container = scrollContainerRef.current;
+          const baseFallback = sizes[0] || DEFAULT_PAGE_SIZE;
           if (container) {
             const availableW = Math.max(360, container.clientWidth - 88);
             const autoZoom = Math.min(1.5, Math.max(0.65, availableW / baseFallback.width));
@@ -309,35 +259,8 @@ export default function PdfContinuousViewer({
 
         setPageSizes(sizes);
         setPageCount(total);
-        setPdfDoc(doc);
         onPageCountChange?.(total);
         setLoading(false);
-
-        // Fetch exact individual page sizes asynchronously for mixed-size PDFs
-        if (total > 1) {
-          const exactSizes = [...sizes];
-          const batchLimit = Math.min(total, 120);
-          let changed = false;
-          for (let i = 2; i <= batchLimit; i++) {
-            if (cancelled) return;
-            try {
-              const p = await doc.getPage(i);
-              const vp = p.getViewport({ scale: 1 });
-              if (
-                Math.abs(vp.width - exactSizes[i - 1].width) > 1 ||
-                Math.abs(vp.height - exactSizes[i - 1].height) > 1
-              ) {
-                exactSizes[i - 1] = { width: vp.width, height: vp.height };
-                changed = true;
-              }
-            } catch {
-              // ignore individual page measurement failure
-            }
-          }
-          if (changed && !cancelled) {
-            setPageSizes(exactSizes);
-          }
-        }
       } catch (err) {
         if (cancelled) return;
         const msg = formatErrorMessage(err);
@@ -358,16 +281,6 @@ export default function PdfContinuousViewer({
       cancelled = true;
     };
   }, [path]);
-
-  // Destroy pdfDoc on unmount
-  useEffect(() => {
-    return () => {
-      if (loadingDocRef.current) {
-        loadingDocRef.current.destroy().catch(() => {});
-        loadingDocRef.current = null;
-      }
-    };
-  }, []);
 
   const handleVisibilityChange = useCallback((pageNum: number, ratio: number) => {
     if (ratio <= 0) {
@@ -620,7 +533,7 @@ export default function PdfContinuousViewer({
           </div>
         )}
 
-        {!loading && !errorMsg && pdfDoc && (
+        {!loading && !errorMsg && pageCount > 0 && (
           <div className="mx-auto flex w-fit min-w-full flex-col items-center gap-6">
             {pageRows.map((row) => (
               <div
@@ -628,9 +541,9 @@ export default function PdfContinuousViewer({
                 className="flex flex-nowrap items-start justify-center gap-5"
               >
                 {row.map((pageNum) => (
-                  <PdfPageCanvas
+                  <PdfPageImage
                     key={pageNum}
-                    pdfDoc={pdfDoc}
+                    path={path}
                     pageNumber={pageNum}
                     baseSize={pageSizes[pageNum - 1] || DEFAULT_PAGE_SIZE}
                     zoom={zoom}

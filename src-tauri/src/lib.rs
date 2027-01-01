@@ -2,10 +2,12 @@ pub mod ai;
 pub mod commands;
 pub mod config;
 pub mod hardware;
+pub mod image_ops;
 pub mod ocr;
 pub mod office;
 pub use ralvah_pdf::layout as pdf_layout;
 pub mod pdf_ops;
+pub mod pdf_viewer;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -36,10 +38,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_startup_files,
-            commands::read_file_bytes,
             commands::save_text_file,
             commands::load_settings,
             commands::save_settings,
+            commands::load_ai_sessions,
+            commands::save_ai_sessions,
             commands::get_hardware_info,
             commands::check_internet_connectivity,
             commands::load_editable_document,
@@ -49,6 +52,8 @@ pub fn run() {
             commands::html_to_pdf,
             commands::pdf_to_pdfa,
             commands::pdf_info,
+            commands::pdf_get_layout,
+            commands::pdf_render_page,
             commands::merge_pdfs,
             commands::split_pdf,
             commands::rotate_pdf,
@@ -70,9 +75,12 @@ pub fn run() {
             commands::run_ocr,
             commands::save_searchable_pdf,
             commands::batch_ocr_folder,
-            commands::load_image_preview,
-            commands::save_image_data_url,
-            commands::write_temp_image_data_url,
+            commands::load_image_info,
+            commands::render_image_preview,
+            commands::save_edited_image,
+            commands::export_edited_image_to_pdf,
+            commands::ocr_edited_image,
+            commands::searchable_pdf_edited_image,
             commands::ai_chat_turn,
         ])
         .run(tauri::generate_context!())

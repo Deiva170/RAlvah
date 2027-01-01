@@ -22,7 +22,9 @@ import {
   checkInternetConnectivity,
   getHardwareInfo,
   getStartupFiles,
+  loadAiSessions,
   loadSettings,
+  saveAiSessions,
   saveSettings,
   type AiDocContext,
   type AppSettings,
@@ -41,11 +43,11 @@ type AppView = "home" | "workspace";
 type OpenDocMode = "replace" | "new-tab" | "split";
 
 const MAX_TABS = 4;
-const AI_SESSIONS_STORAGE_KEY = "ralvah_ai_sessions_v1";
+const LEGACY_AI_SESSIONS_STORAGE_KEY = "ralvah_ai_sessions_v1";
 
-function loadAiSessions(): AiChatSession[] {
+function loadLegacyAiSessions(): AiChatSession[] {
   try {
-    const raw = localStorage.getItem(AI_SESSIONS_STORAGE_KEY);
+    const raw = localStorage.getItem(LEGACY_AI_SESSIONS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -99,10 +101,9 @@ export default function App() {
   const [aiHomeOpen, setAiHomeOpen] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [aiTutorialOpen, setAiTutorialOpen] = useState(false);
-  const [aiSessions, setAiSessions] = useState<AiChatSession[]>(() => loadAiSessions());
-  const [activeAiSessionId, setActiveAiSessionId] = useState<string | null>(
-    () => loadAiSessions()[0]?.id ?? null
-  );
+  const [aiSessions, setAiSessions] = useState<AiChatSession[]>([]);
+  const [aiSessionsLoaded, setAiSessionsLoaded] = useState(false);
+  const [activeAiSessionId, setActiveAiSessionId] = useState<string | null>(null);
   const [aiSending, setAiSending] = useState(false);
 
   const editorRefsMap = useRef<Map<string, DirectSheetEditorHandle | null>>(new Map());
@@ -176,13 +177,51 @@ export default function App() {
     };
   }, [aiActive, aiUsesLocalEndpoint]);
 
+  // Load AI chat sessions from native Rust storage (one-time migration from legacy localStorage)
   useEffect(() => {
-    try {
-      localStorage.setItem(AI_SESSIONS_STORAGE_KEY, JSON.stringify(aiSessions.slice(0, 30)));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [aiSessions]);
+    let mounted = true;
+    loadAiSessions()
+      .then((stored) => {
+        if (!mounted) return;
+        if (stored && stored.length > 0) {
+          setAiSessions(stored);
+          setActiveAiSessionId(stored[0].id);
+        } else {
+          const legacy = loadLegacyAiSessions();
+          if (legacy.length > 0) {
+            setAiSessions(legacy);
+            setActiveAiSessionId(legacy[0].id);
+            saveAiSessions(legacy.slice(0, 30))
+              .then(() => {
+                try {
+                  localStorage.removeItem(LEGACY_AI_SESSIONS_STORAGE_KEY);
+                } catch {
+                  // ignore
+                }
+              })
+              .catch(() => {});
+          }
+        }
+        setAiSessionsLoaded(true);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        const legacy = loadLegacyAiSessions();
+        if (legacy.length > 0) {
+          setAiSessions(legacy);
+          setActiveAiSessionId(legacy[0].id);
+        }
+        setAiSessionsLoaded(true);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!aiSessionsLoaded) return;
+    saveAiSessions(aiSessions.slice(0, 30)).catch(() => {});
+  }, [aiSessions, aiSessionsLoaded]);
 
   useEffect(() => {
     if (!aiActive) {

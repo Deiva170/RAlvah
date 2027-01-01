@@ -84,6 +84,7 @@ dependencies = [
  "base64 0.22.1",
  "dirs",
  "image",
+ "pdfium-render",
  "ralvah-ocr",
  "ralvah-office",
  "ralvah-pdf",

@@ -24,13 +24,16 @@ import {
   ZoomIn,
 } from "lucide-react";
 import {
-  imagesToPdf,
-  loadImagePreview,
-  runOcr,
-  saveImageDataUrl,
-  saveSearchablePdf,
+  exportEditedImageToPdf,
+  loadImageInfo,
+  ocrEditedImage,
+  renderImagePreview,
+  saveEditedImage,
   saveTextFile,
-  writeTempImageDataUrl,
+  searchablePdfEditedImage,
+  type ImageCropRect,
+  type ImageEdits,
+  type ImageInfo,
   type OcrLang,
   type OcrResult,
 } from "../lib/api";
@@ -43,27 +46,10 @@ import {
 } from "../lib/types";
 import { t } from "../i18n";
 
-interface CropRect {
-  x: number; // normalized 0..1 relative to transformed (rotated+flipped) canvas
-  y: number;
-  w: number;
-  h: number;
-}
-
-interface ImageEdits {
-  rotation: 0 | 90 | 180 | 270;
-  flipH: boolean;
-  flipV: boolean;
-  brightness: number; // 50..180
-  contrast: number; // 50..200
-  grayscale: boolean;
-  crop: CropRect | null;
-}
-
 const DEFAULT_EDITS: ImageEdits = {
   rotation: 0,
-  flipH: false,
-  flipV: false,
+  flip_h: false,
+  flip_v: false,
   brightness: 100,
   contrast: 100,
   grayscale: false,
@@ -73,8 +59,8 @@ const DEFAULT_EDITS: ImageEdits = {
 function isEdited(edits: ImageEdits): boolean {
   return (
     edits.rotation !== 0 ||
-    edits.flipH ||
-    edits.flipV ||
+    edits.flip_h ||
+    edits.flip_v ||
     edits.brightness !== 100 ||
     edits.contrast !== 100 ||
     edits.grayscale ||
@@ -107,12 +93,8 @@ export default function ImageWorkspaceViewer({
 }: ImageWorkspaceViewerProps) {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [imgMeta, setImgMeta] = useState<{
-    width: number;
-    height: number;
-    format: string;
-    fileSize: number;
-  } | null>(null);
+  const [imgMeta, setImgMeta] = useState<ImageInfo | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const [edits, setEdits] = useState<ImageEdits>(DEFAULT_EDITS);
   const [zoom, setZoom] = useState(1);
@@ -121,7 +103,7 @@ export default function ImageWorkspaceViewer({
 
   // Interactive crop state
   const [cropMode, setCropMode] = useState(false);
-  const [draftCrop, setDraftCrop] = useState<CropRect | null>(null);
+  const [draftCrop, setDraftCrop] = useState<ImageCropRect | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Action & OCR states
@@ -131,9 +113,12 @@ export default function ImageWorkspaceViewer({
   const [ocrResult, setOcrResult] = useState<OcrResult | null>(null);
   const [ocrPanelOpen, setOcrPanelOpen] = useState(false);
 
-  const imgRef = useRef<HTMLImageElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const prevSlidersRef = useRef<{ brightness: number; contrast: number }>({
+    brightness: 100,
+    contrast: 100,
+  });
 
   const dirty = isEdited(edits);
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -143,7 +128,17 @@ export default function ImageWorkspaceViewer({
     onDirtyChangeRef.current?.(dirty);
   }, [dirty]);
 
-  // Load image via Rust backend (supports PNG, JPG, WebP, BMP, TIFF, GIF)
+  // Revoke active preview blob URL on unmount
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  // Load metadata via native Rust backend
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -154,28 +149,19 @@ export default function ImageWorkspaceViewer({
     setOcrResult(null);
     setOcrPanelOpen(false);
     setFitMode(true);
+    setImgMeta(null);
 
-    loadImagePreview(path)
-      .then((payload) => {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+    setPreviewUrl(null);
+
+    loadImageInfo(path)
+      .then((info) => {
         if (cancelled) return;
-        const el = new Image();
-        el.onload = () => {
-          if (cancelled) return;
-          imgRef.current = el;
-          setImgMeta({
-            width: payload.width,
-            height: payload.height,
-            format: payload.format,
-            fileSize: payload.file_size,
-          });
-          setLoading(false);
-        };
-        el.onerror = () => {
-          if (cancelled) return;
-          setErrorMsg(t("img_decode_error"));
-          setLoading(false);
-        };
-        el.src = payload.data_url;
+        setImgMeta(info);
+        setLoading(false);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -188,14 +174,54 @@ export default function ImageWorkspaceViewer({
     };
   }, [path]);
 
-  // Compute rendered canvas dimensions (after rotation + applied crop)
+  // Render preview natively in Rust whenever edits or cropMode change
+  useEffect(() => {
+    if (loading || errorMsg || !imgMeta) return;
+
+    const sliderChanged =
+      prevSlidersRef.current.brightness !== edits.brightness ||
+      prevSlidersRef.current.contrast !== edits.contrast;
+    prevSlidersRef.current = {
+      brightness: edits.brightness,
+      contrast: edits.contrast,
+    };
+
+    let cancelled = false;
+    const delayMs = previewUrl && sliderChanged ? 50 : 0;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const bytes = await renderImagePreview(path, edits, cropMode, 1600);
+        if (cancelled) return;
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        const nextUrl = URL.createObjectURL(new Blob([copy], { type: "image/png" }));
+        const prevUrl = blobUrlRef.current;
+        blobUrlRef.current = nextUrl;
+        setPreviewUrl(nextUrl);
+        if (prevUrl) {
+          window.setTimeout(() => URL.revokeObjectURL(prevUrl), 250);
+        }
+      } catch {
+        if (!cancelled && !previewUrl) {
+          setErrorMsg(t("img_decode_error"));
+        }
+      }
+    }, delayMs);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cropMode, edits, errorMsg, imgMeta, loading, path]);
+
+  // Compute working dimensions (after rotation + applied crop)
   const getWorkingDimensions = useCallback(
     (cur: ImageEdits) => {
-      const img = imgRef.current;
-      if (!img) return { w: 0, h: 0, fullW: 0, fullH: 0 };
+      if (!imgMeta) return { w: 0, h: 0, fullW: 0, fullH: 0 };
       const rot90 = cur.rotation === 90 || cur.rotation === 270;
-      const fullW = rot90 ? img.naturalHeight : img.naturalWidth;
-      const fullH = rot90 ? img.naturalWidth : img.naturalHeight;
+      const fullW = rot90 ? imgMeta.height : imgMeta.width;
+      const fullH = rot90 ? imgMeta.width : imgMeta.height;
       if (cur.crop) {
         return {
           w: Math.max(1, Math.round(fullW * cur.crop.w)),
@@ -206,84 +232,26 @@ export default function ImageWorkspaceViewer({
       }
       return { w: fullW, h: fullH, fullW, fullH };
     },
-    []
+    [imgMeta]
   );
-
-  // Render full-resolution image with transforms + filters to any target canvas
-  const renderToCanvas = useCallback(
-    (target: HTMLCanvasElement, cur: ImageEdits, ignoreCrop = false) => {
-      const img = imgRef.current;
-      if (!img) return false;
-      const rot90 = cur.rotation === 90 || cur.rotation === 270;
-      const fullW = rot90 ? img.naturalHeight : img.naturalWidth;
-      const fullH = rot90 ? img.naturalWidth : img.naturalHeight;
-      if (fullW <= 0 || fullH <= 0) return false;
-
-      const fullCanvas = document.createElement("canvas");
-      fullCanvas.width = fullW;
-      fullCanvas.height = fullH;
-      const fctx = fullCanvas.getContext("2d");
-      if (!fctx) return false;
-
-      const filters: string[] = [];
-      if (cur.brightness !== 100) filters.push(`brightness(${cur.brightness}%)`);
-      if (cur.contrast !== 100) filters.push(`contrast(${cur.contrast}%)`);
-      if (cur.grayscale) filters.push("grayscale(100%)");
-      fctx.filter = filters.length > 0 ? filters.join(" ") : "none";
-
-      fctx.save();
-      fctx.translate(fullW / 2, fullH / 2);
-      fctx.rotate((cur.rotation * Math.PI) / 180);
-      fctx.scale(cur.flipH ? -1 : 1, cur.flipV ? -1 : 1);
-      fctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-      fctx.restore();
-
-      const crop = !ignoreCrop ? cur.crop : null;
-      if (crop) {
-        const sx = Math.max(0, Math.round(crop.x * fullW));
-        const sy = Math.max(0, Math.round(crop.y * fullH));
-        const sw = Math.max(1, Math.min(fullW - sx, Math.round(crop.w * fullW)));
-        const sh = Math.max(1, Math.min(fullH - sy, Math.round(crop.h * fullH)));
-        target.width = sw;
-        target.height = sh;
-        const ctx = target.getContext("2d");
-        if (!ctx) return false;
-        ctx.drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
-      } else {
-        target.width = fullW;
-        target.height = fullH;
-        const ctx = target.getContext("2d");
-        if (!ctx) return false;
-        ctx.drawImage(fullCanvas, 0, 0);
-      }
-      return true;
-    },
-    []
-  );
-
-  // Sync display canvas whenever edits or loaded image change
-  useEffect(() => {
-    if (loading || errorMsg || !canvasRef.current || !imgRef.current) return;
-    renderToCanvas(canvasRef.current, edits, cropMode);
-  }, [cropMode, edits, errorMsg, loading, renderToCanvas]);
 
   // Fit zoom helper
   const computeFitZoom = useCallback(() => {
     const vp = viewportRef.current;
-    if (!vp || !imgRef.current) return;
+    if (!vp || !imgMeta) return;
     const dims = getWorkingDimensions(cropMode ? { ...edits, crop: null } : edits);
     if (dims.w <= 0 || dims.h <= 0) return;
     const availW = Math.max(160, vp.clientWidth - 64);
     const availH = Math.max(160, vp.clientHeight - 64);
     const next = Math.min(2.0, Math.max(0.1, Math.min(availW / dims.w, availH / dims.h)));
     setZoom(Number(next.toFixed(3)));
-  }, [cropMode, edits, getWorkingDimensions]);
+  }, [cropMode, edits, getWorkingDimensions, imgMeta]);
 
   useEffect(() => {
-    if (!loading && !errorMsg && fitMode) {
+    if (!loading && !errorMsg && imgMeta && fitMode) {
       computeFitZoom();
     }
-  }, [computeFitZoom, errorMsg, fitMode, loading, edits.rotation, edits.crop]);
+  }, [computeFitZoom, errorMsg, fitMode, imgMeta, loading, edits.rotation, edits.crop]);
 
   useEffect(() => {
     if (!fitMode) return;
@@ -296,58 +264,27 @@ export default function ImageWorkspaceViewer({
     return () => ro.disconnect();
   }, [computeFitZoom, fitMode]);
 
-  const exportCanvasDataUrl = useCallback((): string | null => {
-    const off = document.createElement("canvas");
-    if (!renderToCanvas(off, edits, false)) return null;
-    return off.toDataURL("image/png");
-  }, [edits, renderToCanvas]);
-
-  const getWorkingImagePathForBackend = useCallback(async (): Promise<{
-    path: string;
-    isTemp: boolean;
-  }> => {
-    if (!isEdited(edits)) {
-      return { path, isTemp: false };
-    }
-    const dataUrl = exportCanvasDataUrl();
-    if (!dataUrl) {
-      throw new Error(t("img_export_error"));
-    }
-    const tempPath = await writeTempImageDataUrl(dataUrl);
-    return { path: tempPath, isTemp: true };
-  }, [edits, exportCanvasDataUrl, path]);
-
   const handleSave = useCallback(
     async (destPath?: string) => {
       const target = destPath || path;
-      const dataUrl = exportCanvasDataUrl();
-      if (!dataUrl) return;
       setSaving(true);
       try {
-        const saved = await saveImageDataUrl(target, dataUrl);
-        onToast("success", t("img_saved_toast", getBaseName(saved)));
-        if (saved === path) {
-          // Reload fresh image baseline so dirty resets cleanly
-          const el = new Image();
-          el.onload = () => {
-            imgRef.current = el;
-            setEdits(DEFAULT_EDITS);
-            setCropMode(false);
-            setDraftCrop(null);
-            setImgMeta((prev) =>
-              prev ? { ...prev, width: el.naturalWidth, height: el.naturalHeight } : prev
-            );
-          };
-          el.src = dataUrl;
+        const savedInfo = await saveEditedImage(path, target, edits);
+        onToast("success", t("img_saved_toast", getBaseName(target)));
+        if (target === path) {
+          setImgMeta(savedInfo);
+          setEdits(DEFAULT_EDITS);
+          setCropMode(false);
+          setDraftCrop(null);
         }
-        onSavedPath?.(saved);
+        onSavedPath?.(target);
       } catch (err) {
         onToast("error", t("img_save_error", formatErrorMessage(err)));
       } finally {
         setSaving(false);
       }
     },
-    [exportCanvasDataUrl, onSavedPath, onToast, path]
+    [edits, onSavedPath, onToast, path]
   );
 
   const handleSaveAs = useCallback(async () => {
@@ -381,8 +318,7 @@ export default function ImageWorkspaceViewer({
     setOcrBusy(true);
     setOcrPanelOpen(true);
     try {
-      const work = await getWorkingImagePathForBackend();
-      const res = await runOcr(work.path, ocrMode, gpuMode, ocrLang);
+      const res = await ocrEditedImage(path, edits, ocrMode, gpuMode, ocrLang);
       setOcrResult(res);
       onToast(
         "success",
@@ -393,7 +329,7 @@ export default function ImageWorkspaceViewer({
     } finally {
       setOcrBusy(false);
     }
-  }, [getWorkingImagePathForBackend, gpuMode, ocrLang, ocrMode, onToast]);
+  }, [edits, gpuMode, ocrLang, ocrMode, onToast, path]);
 
   const handleSaveSearchablePdf = useCallback(async () => {
     const out = await saveDialog({
@@ -403,8 +339,7 @@ export default function ImageWorkspaceViewer({
     if (!out) return;
     setOcrBusy(true);
     try {
-      const work = await getWorkingImagePathForBackend();
-      const savedPdf = await saveSearchablePdf(work.path, out, ocrMode, gpuMode, ocrLang);
+      const savedPdf = await searchablePdfEditedImage(path, edits, out, ocrMode, gpuMode, ocrLang);
       onToast("success", t("toast_searchable_pdf_created", getBaseName(savedPdf)));
       onOpenNewTab?.(savedPdf);
     } catch (err) {
@@ -412,7 +347,7 @@ export default function ImageWorkspaceViewer({
     } finally {
       setOcrBusy(false);
     }
-  }, [getWorkingImagePathForBackend, gpuMode, ocrMode, onOpenNewTab, onToast, path]);
+  }, [edits, gpuMode, ocrLang, ocrMode, onOpenNewTab, onToast, path]);
 
   const handleExportPdf = useCallback(async () => {
     const out = await saveDialog({
@@ -422,8 +357,7 @@ export default function ImageWorkspaceViewer({
     if (!out) return;
     setExportingPdf(true);
     try {
-      const work = await getWorkingImagePathForBackend();
-      const savedPdf = await imagesToPdf([work.path], out);
+      const savedPdf = await exportEditedImageToPdf(path, edits, out);
       onToast("success", t("toast_pdf_generated", getBaseName(savedPdf)));
       onOpenNewTab?.(savedPdf);
     } catch (err) {
@@ -431,7 +365,7 @@ export default function ImageWorkspaceViewer({
     } finally {
       setExportingPdf(false);
     }
-  }, [getWorkingImagePathForBackend, onOpenNewTab, onToast, path]);
+  }, [edits, onOpenNewTab, onToast, path]);
 
   // Interactive crop drag handlers
   const getNormalizedPoint = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -600,19 +534,19 @@ export default function ImageWorkspaceViewer({
           </button>
           <button
             type="button"
-            onClick={() => setEdits((p) => ({ ...p, flipH: !p.flipH }))}
+            onClick={() => setEdits((p) => ({ ...p, flip_h: !p.flip_h }))}
             data-tip={t("img_flip_h")}
             data-tip-side="bottom"
-            className={`glass-icon-btn h-7 w-7 ${edits.flipH ? "glass-btn-active" : ""}`}
+            className={`glass-icon-btn h-7 w-7 ${edits.flip_h ? "glass-btn-active" : ""}`}
           >
             <FlipHorizontal2 className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => setEdits((p) => ({ ...p, flipV: !p.flipV }))}
+            onClick={() => setEdits((p) => ({ ...p, flip_v: !p.flip_v }))}
             data-tip={t("img_flip_v")}
             data-tip-side="bottom"
-            className={`glass-icon-btn h-7 w-7 ${edits.flipV ? "glass-btn-active" : ""}`}
+            className={`glass-icon-btn h-7 w-7 ${edits.flip_v ? "glass-btn-active" : ""}`}
           >
             <FlipVertical2 className="h-3.5 w-3.5" />
           </button>
@@ -824,30 +758,36 @@ export default function ImageWorkspaceViewer({
             onPointerMove={onCropPointerMove}
             onPointerUp={onCropPointerUp}
           >
-            <canvas
-              ref={canvasRef}
-              className="block h-full w-full"
-              style={{ width: "100%", height: "100%" }}
-            />
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt={getBaseName(path)}
+                draggable={false}
+                className="block h-full w-full select-none"
+                style={{ objectFit: "fill" }}
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
+              </div>
+            )}
             {cropMode && draftCrop && draftCrop.w > 0.005 && draftCrop.h > 0.005 && (
-              <>
-                <div
-                  className="pointer-events-none absolute border-2 border-[var(--accent)] bg-blue-500/10"
-                  style={{
-                    left: `${draftCrop.x * 100}%`,
-                    top: `${draftCrop.y * 100}%`,
-                    width: `${draftCrop.w * 100}%`,
-                    height: `${draftCrop.h * 100}%`,
-                    boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.48)",
-                  }}
-                />
-              </>
+              <div
+                className="pointer-events-none absolute border-2 border-[var(--accent)] bg-blue-500/10"
+                style={{
+                  left: `${draftCrop.x * 100}%`,
+                  top: `${draftCrop.y * 100}%`,
+                  width: `${draftCrop.w * 100}%`,
+                  height: `${draftCrop.h * 100}%`,
+                  boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.48)",
+                }}
+              />
             )}
           </div>
 
           {imgMeta && (
             <div className="glass-pill pointer-events-none absolute bottom-3 right-3 text-[11px] tabular-nums">
-              {dims.w} × {dims.h} px · {imgMeta.format.toUpperCase()} · {formatBytes(imgMeta.fileSize)}
+              {dims.w} × {dims.h} px · {imgMeta.format.toUpperCase()} · {formatBytes(imgMeta.file_size)}
             </div>
           )}
         </div>

@@ -169,13 +169,61 @@ export function getStartupFiles(): Promise<string[]> {
   return invoke<string[]>("get_startup_files");
 }
 
-export async function readFileBytes(path: string): Promise<Uint8Array> {
-  const buf = await invoke<ArrayBuffer>("read_file_bytes", { path });
+export function saveTextFile(path: string, content: string): Promise<string> {
+  return invoke<string>("save_text_file", { path, content });
+}
+
+export interface PdfPageSize {
+  width: number;
+  height: number;
+}
+
+export interface PdfDocumentLayout {
+  path: string;
+  page_count: number;
+  pages: PdfPageSize[];
+}
+
+export function pdfGetLayout(path: string): Promise<PdfDocumentLayout> {
+  return invoke<PdfDocumentLayout>("pdf_get_layout", { path });
+}
+
+export async function pdfRenderPage(
+  path: string,
+  pageNumber: number,
+  scale: number,
+  dpr: number
+): Promise<Uint8Array> {
+  const buf = await invoke<ArrayBuffer>("pdf_render_page", {
+    path,
+    pageNumber,
+    scale,
+    dpr,
+  });
   return new Uint8Array(buf);
 }
 
-export function saveTextFile(path: string, content: string): Promise<string> {
-  return invoke<string>("save_text_file", { path, content });
+export interface StoredAiMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  toolEvents?: AiToolEvent[];
+  error?: boolean;
+}
+
+export interface StoredAiSession {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: StoredAiMessage[];
+}
+
+export function loadAiSessions(): Promise<StoredAiSession[]> {
+  return invoke<StoredAiSession[]>("load_ai_sessions");
+}
+
+export function saveAiSessions(sessions: StoredAiSession[]): Promise<void> {
+  return invoke<void>("save_ai_sessions", { sessions });
 }
 
 export function loadSettings(): Promise<AppSettings> {
@@ -487,27 +535,105 @@ export function batchOcrFolder(
   });
 }
 
-export interface ImagePreviewPayload {
+export interface ImageCropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ImageEdits {
+  rotation: 0 | 90 | 180 | 270;
+  flip_h: boolean;
+  flip_v: boolean;
+  brightness: number;
+  contrast: number;
+  grayscale: boolean;
+  crop: ImageCropRect | null;
+}
+
+export interface ImageInfo {
   width: number;
   height: number;
   format: string;
   file_size: number;
-  data_url: string;
 }
 
-export function loadImagePreview(path: string): Promise<ImagePreviewPayload> {
-  return invoke<ImagePreviewPayload>("load_image_preview", { path });
+export function loadImageInfo(path: string): Promise<ImageInfo> {
+  return invoke<ImageInfo>("load_image_info", { path });
 }
 
-export function saveImageDataUrl(
+export async function renderImagePreview(
   path: string,
-  dataUrl: string
-): Promise<string> {
-  return invoke<string>("save_image_data_url", { path, dataUrl });
+  edits: ImageEdits,
+  ignoreCrop: boolean,
+  maxDim = 1600
+): Promise<Uint8Array> {
+  const buf = await invoke<ArrayBuffer>("render_image_preview", {
+    path,
+    edits,
+    ignoreCrop,
+    maxDim,
+  });
+  return new Uint8Array(buf);
 }
 
-export function writeTempImageDataUrl(dataUrl: string): Promise<string> {
-  return invoke<string>("write_temp_image_data_url", { dataUrl });
+export function saveEditedImage(
+  sourcePath: string,
+  destPath: string,
+  edits: ImageEdits
+): Promise<ImageInfo> {
+  return invoke<ImageInfo>("save_edited_image", {
+    sourcePath,
+    destPath,
+    edits,
+  });
+}
+
+export function exportEditedImageToPdf(
+  sourcePath: string,
+  edits: ImageEdits,
+  outputPath: string
+): Promise<string> {
+  return invoke<string>("export_edited_image_to_pdf", {
+    sourcePath,
+    edits,
+    outputPath,
+  });
+}
+
+export function ocrEditedImage(
+  sourcePath: string,
+  edits: ImageEdits,
+  mode: "flash" | "precise",
+  gpuMode: "auto" | "gpu" | "cpu",
+  ocrLang?: OcrLang
+): Promise<OcrResult> {
+  return invoke<OcrResult>("ocr_edited_image", {
+    sourcePath,
+    edits,
+    mode,
+    gpuMode,
+    ocrLang,
+  });
+}
+
+export function searchablePdfEditedImage(
+  sourcePath: string,
+  edits: ImageEdits,
+  outputPath: string,
+  mode: "flash" | "precise",
+  gpuMode: "auto" | "gpu" | "cpu",
+  ocrLang?: OcrLang
+): Promise<string> {
+  return invoke<string>("searchable_pdf_edited_image", {
+    sourcePath,
+    edits,
+    outputPath,
+    mode,
+    gpuMode,
+    ocrLang,
+  });
 }
 
 export function aiChatTurn(request: AiChatRequest): Promise<AiChatResponse> {

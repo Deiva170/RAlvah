@@ -5,6 +5,36 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 const MAX_RECENT_FILES: usize = 20;
+const MAX_AI_SESSIONS: usize = 30;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredAiToolEvent {
+    pub name: String,
+    pub ok: bool,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredAiMessage {
+    pub id: String,
+    pub role: String,
+    pub content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_events: Option<Vec<StoredAiToolEvent>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredAiSession {
+    pub id: String,
+    pub title: String,
+    pub updated_at: u64,
+    pub messages: Vec<StoredAiMessage>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -68,6 +98,62 @@ pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
 
 pub fn push_recent_file(path: &str) -> Result<(), String> {
     push_recent_file_in(&settings_path(), path)
+}
+
+pub fn ai_sessions_path() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("RAlvah")
+        .join("ai_sessions.json")
+}
+
+pub fn load_ai_sessions() -> Vec<StoredAiSession> {
+    load_ai_sessions_from(&ai_sessions_path())
+}
+
+pub fn save_ai_sessions(sessions: &[StoredAiSession]) -> Result<(), String> {
+    save_ai_sessions_to(&ai_sessions_path(), sessions)
+}
+
+fn load_ai_sessions_from(path: &Path) -> Vec<StoredAiSession> {
+    let raw = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(_) => return Vec::new(),
+    };
+    serde_json::from_str::<Vec<StoredAiSession>>(&raw).unwrap_or_default()
+}
+
+fn save_ai_sessions_to(path: &Path, sessions: &[StoredAiSession]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("Invalid AI sessions path: {}", path.display()))?;
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("Failed to create sessions directory {}: {e}", parent.display()))?;
+
+    let capped = if sessions.len() > MAX_AI_SESSIONS {
+        &sessions[..MAX_AI_SESSIONS]
+    } else {
+        sessions
+    };
+
+    let json = serde_json::to_string_pretty(capped)
+        .map_err(|e| format!("Failed to serialize AI sessions: {e}"))?;
+
+    let tmp_path = parent.join(format!(".ai_sessions-{}.tmp", Uuid::new_v4()));
+    {
+        let mut f = fs::File::create(&tmp_path)
+            .map_err(|e| format!("Failed to create temp sessions file: {e}"))?;
+        f.write_all(json.as_bytes())
+            .map_err(|e| format!("Failed to write temp sessions file: {e}"))?;
+        f.sync_all()
+            .map_err(|e| format!("Failed to sync temp sessions file: {e}"))?;
+    }
+
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to finalize AI sessions file {}: {e}", path.display()));
+    }
+    Ok(())
 }
 
 fn load_settings_with_fallback(primary: &Path, legacy: &Path) -> AppSettings {
@@ -277,6 +363,39 @@ mod tests {
             .filter(|p| p.to_lowercase().contains("file_10.pdf"))
             .count();
         assert_eq!(count_10, 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_ai_sessions_atomic_roundtrip_and_cap() {
+        let dir = std::env::temp_dir().join(format!("ralvah_ai_sess_{}", Uuid::new_v4()));
+        let file = dir.join("ai_sessions.json");
+
+        let sessions: Vec<StoredAiSession> = (0..35)
+            .map(|i| StoredAiSession {
+                id: format!("chat_{i}"),
+                title: format!("Session {i}"),
+                updated_at: 1000 + i as u64,
+                messages: vec![StoredAiMessage {
+                    id: format!("m_{i}"),
+                    role: "user".to_string(),
+                    content: "Hello".to_string(),
+                    tool_events: None,
+                    error: None,
+                }],
+            })
+            .collect();
+
+        save_ai_sessions_to(&file, &sessions).unwrap();
+        let loaded = load_ai_sessions_from(&file);
+        assert_eq!(loaded.len(), MAX_AI_SESSIONS);
+        assert_eq!(loaded[0].id, "chat_0");
+        assert_eq!(loaded[MAX_AI_SESSIONS - 1].id, "chat_29");
+
+        // Verify camelCase serialization matches TypeScript DTO
+        let raw = fs::read_to_string(&file).unwrap();
+        assert!(raw.contains("\"updatedAt\""));
 
         let _ = fs::remove_dir_all(&dir);
     }
