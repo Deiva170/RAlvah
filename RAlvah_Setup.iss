@@ -1,5 +1,5 @@
 #define MyAppName "RAlvah"
-#define MyAppVersion "3.3.0"
+#define MyAppVersion "3.3.5"
 #define MyAppPublisher "RAlvah Open Source"
 #define MyAppExeName "RAlvah.exe"
 

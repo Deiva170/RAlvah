@@ -1,6 +1,6 @@
 [package]
 name = "alvahpdf"
-version = "3.3.0"
+version = "3.3.5"
 description = "RAlvah - Native Rust PDF & Document Studio"
 edition = "2021"
 
