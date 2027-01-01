@@ -110,7 +110,7 @@ export default function SettingsModal({
                 {t("Settings")}
               </h2>
               <p className="text-[11px] text-[var(--text-muted)]">
-                RAlvah v3.3.0 — Preferencias locales
+                {t("settings_subtitle")}
               </p>
             </div>
           </div>
@@ -128,13 +128,13 @@ export default function SettingsModal({
           {/* Theme */}
           <div className="space-y-2">
             <label className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Tema de cristal
+              {t("settings_theme_label")}
             </label>
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setDraft((d) => ({ ...d, theme: "dark" }))}
-                className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
+                className={`flex items-center gap-3 rounded-xl border p-3 text-start transition-all ${
                   draft.theme === "dark"
                     ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_0_0_1px_var(--accent)]"
                     : "border-[var(--glass-border)] bg-[var(--glass-surface)] hover:border-[var(--glass-border-strong)]"
@@ -150,10 +150,10 @@ export default function SettingsModal({
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-[var(--text-primary)]">
-                    Obsidian Glass
+                    {t("glass_theme_dark")}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Cristal oscuro
+                    {t("settings_theme_dark_desc")}
                   </div>
                 </div>
               </button>
@@ -161,7 +161,7 @@ export default function SettingsModal({
               <button
                 type="button"
                 onClick={() => setDraft((d) => ({ ...d, theme: "light" }))}
-                className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
+                className={`flex items-center gap-3 rounded-xl border p-3 text-start transition-all ${
                   draft.theme === "light"
                     ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_0_0_1px_var(--accent)]"
                     : "border-[var(--glass-border)] bg-[var(--glass-surface)] hover:border-[var(--glass-border-strong)]"
@@ -177,10 +177,10 @@ export default function SettingsModal({
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-[var(--text-primary)]">
-                    Frosted Paper
+                    {t("glass_theme_light")}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Cristal claro
+                    {t("settings_theme_light_desc")}
                   </div>
                 </div>
               </button>
@@ -211,7 +211,7 @@ export default function SettingsModal({
             <div className="space-y-1.5">
               <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 <ScanText className="h-3.5 w-3.5" />
-                <span>Modo OCR</span>
+                <span>{t("settings_ocr_mode")}</span>
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {(["flash", "precise"] as const).map((mode) => (
@@ -223,7 +223,7 @@ export default function SettingsModal({
                       draft.ocr_mode === mode ? "glass-btn-active" : ""
                     }`}
                   >
-                    {mode === "flash" ? "Flash" : "Preciso"}
+                    {mode === "flash" ? t("Flash") : t("Precise")}
                   </button>
                 ))}
               </div>
@@ -232,7 +232,7 @@ export default function SettingsModal({
             <div className="space-y-1.5">
               <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 <BookOpen className="h-3.5 w-3.5" />
-                <span>Lectura PDF</span>
+                <span>{t("settings_pdf_reading")}</span>
               </label>
               <button
                 type="button"
@@ -241,7 +241,7 @@ export default function SettingsModal({
                   draft.book_view ? "glass-btn-active" : ""
                 }`}
               >
-                <span>Vista libro (2 págs.)</span>
+                <span>{t("book_view_toggle")}</span>
                 <span className="font-semibold">{draft.book_view ? "ON" : "OFF"}</span>
               </button>
             </div>
@@ -251,7 +251,7 @@ export default function SettingsModal({
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <ScanText className="h-3.5 w-3.5" />
-              <span>Idioma / Perfil OCR (PP-OCRv5)</span>
+              <span>{t("settings_ocr_profile")}</span>
             </label>
             <select
               value={draft.ocr_lang || "latin"}
@@ -263,10 +263,10 @@ export default function SettingsModal({
               }
               className="glass-select"
             >
-              <option value="latin">Latino (32 idiomas: ES, EN, PT, FR, DE…)</option>
-              <option value="auto">Auto multilingüe (Latino → fallback CJK)</option>
-              <option value="multi">CJK + Latino (Chino, Japonés, Inglés)</option>
-              <option value="cyrillic">Cirílico (Ruso, Ucraniano, Búlgaro)</option>
+              <option value="latin">{t("ocr_lang_latin")}</option>
+              <option value="auto">{t("ocr_lang_auto")}</option>
+              <option value="multi">{t("ocr_lang_multi")}</option>
+              <option value="cyrillic">{t("ocr_lang_cyrillic")}</option>
             </select>
           </div>
 
@@ -274,13 +274,13 @@ export default function SettingsModal({
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <Zap className="h-3.5 w-3.5" />
-              <span>Aceleración OCR (GPU / CPU)</span>
+              <span>{t("settings_ocr_accel")}</span>
             </label>
             <div className="grid grid-cols-3 gap-2">
               {([
-                { value: "auto", label: "Auto" },
+                { value: "auto", label: t("settings_accel_auto") },
                 { value: "gpu", label: "GPU (DirectML)" },
-                { value: "cpu", label: "Solo CPU" },
+                { value: "cpu", label: t("settings_accel_cpu") },
               ] as const).map((opt) => (
                 <button
                   key={opt.value}
@@ -301,7 +301,7 @@ export default function SettingsModal({
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                 <Sparkles className="h-4 w-4 text-emerald-400" />
-                <span>Asistente de IA (BYOK — API Key)</span>
+                <span>{t("settings_ai_title")}</span>
               </div>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
@@ -310,14 +310,16 @@ export default function SettingsModal({
                     : "bg-[var(--glass-hover)] text-[var(--text-muted)]"
                 }`}
               >
-                {draft.ai_enabled && draft.ai_api_key.trim() ? "IA Activa" : "Inactivo"}
+                {draft.ai_enabled && draft.ai_api_key.trim()
+                  ? t("settings_ai_active")
+                  : t("settings_ai_inactive")}
               </span>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Proveedor
+                  {t("settings_ai_provider")}
                 </label>
                 <select
                   value={draft.ai_provider}
@@ -337,13 +339,13 @@ export default function SettingsModal({
                   <option value="gemini">Google Gemini</option>
                   <option value="openai">OpenAI</option>
                   <option value="anthropic">Anthropic Claude</option>
-                  <option value="custom">Personalizado (OpenAI-Compatible)</option>
+                  <option value="custom">{t("settings_ai_provider_custom")}</option>
                 </select>
               </div>
 
               <div className="space-y-1">
                 <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Modelo
+                  {t("settings_ai_model")}
                 </label>
                 <input
                   type="text"
@@ -358,7 +360,7 @@ export default function SettingsModal({
             {draft.ai_provider === "custom" && (
               <div className="mt-3 space-y-1">
                 <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Base URL (ej. http://localhost:11434/v1)
+                  {t("settings_ai_base_url")}
                 </label>
                 <input
                   type="text"
@@ -401,7 +403,7 @@ export default function SettingsModal({
                         setDraft((d) => ({ ...d, ai_api_key: val }));
                       }
                     }}
-                    placeholder="Pega tu API Key aquí…"
+                    placeholder={t("settings_ai_key_placeholder")}
                     className="glass-input pr-16 text-xs"
                     autoComplete="off"
                   />
@@ -409,7 +411,7 @@ export default function SettingsModal({
                     <button
                       type="button"
                       onClick={() => setShowApiKey((v) => !v)}
-                      title={showApiKey ? "Ocultar" : "Mostrar"}
+                      title={showApiKey ? t("settings_hide") : t("settings_show")}
                       className="glass-icon-btn h-6 w-6 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
                       {showApiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -427,7 +429,7 @@ export default function SettingsModal({
                           setConfirmPromptOpen(false);
                           onAiActivationChange?.(cleared, false);
                         }}
-                        title="Borrar API Key y desactivar IA"
+                        title={t("settings_ai_clear_key")}
                         className="glass-icon-btn h-6 w-6 text-[var(--text-muted)] hover:text-[var(--danger)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -443,14 +445,14 @@ export default function SettingsModal({
                     className="shrink-0 cursor-pointer rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110 active:scale-[0.98]"
                     style={{ background: "#10b981" }}
                   >
-                    ¿Confirmar?
+                    {t("settings_ai_confirm_btn")}
                   </button>
                 )}
 
                 {draft.ai_enabled && draft.ai_api_key.trim().length > 0 && (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-400">
                     <Check className="h-3.5 w-3.5" />
-                    Activa
+                    {t("settings_ai_active_short")}
                   </span>
                 )}
               </div>
@@ -458,7 +460,7 @@ export default function SettingsModal({
               {confirmPromptOpen && !draft.ai_enabled && (
                 <div className="animate-glass-in mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5">
                   <span className="text-[11.5px] font-medium text-[var(--text-primary)]">
-                    ¿Confirmar esta API Key y activar el Asistente de IA?
+                    {t("settings_ai_confirm_prompt")}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -468,7 +470,7 @@ export default function SettingsModal({
                       }}
                       className="glass-btn px-3 py-1 text-[11px]"
                     >
-                      No
+                      {t("settings_no")}
                     </button>
                     <button
                       type="button"
@@ -485,15 +487,15 @@ export default function SettingsModal({
                       className="cursor-pointer rounded-lg px-3 py-1 text-[11px] font-semibold text-white transition-all hover:brightness-110"
                       style={{ background: "#10b981" }}
                     >
-                      Sí, confirmar
+                      {t("settings_ai_confirm_yes")}
                     </button>
                   </div>
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex items-center justify-between gap-2 pt-1">
                 <p className="text-[10.5px] text-[var(--text-muted)]">
-                  Tu clave se guarda solo localmente. Si la borras, la IA se desactiva por completo.
+                  {t("settings_ai_local_note")}
                 </p>
                 {onOpenAiTutorial && (
                   <button
@@ -502,7 +504,7 @@ export default function SettingsModal({
                     className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-[11px] font-medium text-[var(--accent)] hover:underline"
                   >
                     <HelpCircle className="h-3 w-3" />
-                    Ver guía de uso
+                    {t("settings_ai_view_guide")}
                   </button>
                 )}
               </div>
@@ -514,7 +516,7 @@ export default function SettingsModal({
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                 <HardDrive className="h-4 w-4 text-[var(--accent)]" />
-                <span>Hardware detectado</span>
+                <span>{t("settings_hw_title")}</span>
               </div>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
@@ -525,7 +527,7 @@ export default function SettingsModal({
                     : "bg-[var(--accent-soft)] text-[var(--accent)]"
                 }`}
               >
-                Backend: {hw?.active_backend || "cpu"}
+                {t("settings_hw_backend", hw?.active_backend || "cpu")}
               </span>
             </div>
 
@@ -533,13 +535,13 @@ export default function SettingsModal({
               <div className="rounded-lg bg-[var(--glass-hover)] px-3 py-2">
                 <div className="flex items-center gap-1.5 text-[10px] uppercase text-[var(--text-muted)]">
                   <Cpu className="h-3 w-3" />
-                  <span>Procesador</span>
+                  <span>{t("settings_hw_cpu")}</span>
                 </div>
                 <div className="mt-0.5 truncate font-medium text-[var(--text-primary)]">
-                  {hw?.cpu_name || "Detectando…"}
+                  {hw?.cpu_name || t("settings_hw_detecting")}
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)]">
-                  {hw ? `${hw.cpu_cores} núcleos · ${ramGb} GB RAM` : "—"}
+                  {hw ? t("settings_hw_cores_ram", hw.cpu_cores, ramGb) : "—"}
                 </div>
               </div>
 
@@ -549,12 +551,14 @@ export default function SettingsModal({
                   <span>GPU / DirectML</span>
                 </div>
                 <div className="mt-0.5 truncate font-medium text-[var(--text-primary)]">
-                  {hw?.gpu_name || "Sin GPU dedicada"}
+                  {hw?.gpu_name || t("settings_hw_no_gpu")}
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)]">
                   {hw?.gpu_eligible
-                    ? `Elegible GPU${vramGb ? ` · ${vramGb} GB VRAM` : ""}`
-                    : "Modo CPU recomendado"}
+                    ? vramGb
+                      ? t("settings_hw_gpu_eligible_vram", vramGb)
+                      : t("settings_hw_gpu_eligible")
+                    : t("settings_hw_cpu_recommended")}
                 </div>
               </div>
             </div>
@@ -572,7 +576,7 @@ export default function SettingsModal({
             onClick={handleSubmit}
             className="glass-btn glass-btn-primary"
           >
-            {saving ? "Guardando…" : t("Save")}
+            {saving ? t("settings_saving") : t("Save")}
           </button>
         </div>
       </div>

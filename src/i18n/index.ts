@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 type LocaleDict = Record<string, string>;
 
 const localeModules = import.meta.glob<{ default: LocaleDict }>(
@@ -23,6 +25,19 @@ export interface LanguageOption {
   name: string;
 }
 
+export function isRtlLanguage(code: string = currentLanguage): boolean {
+  return code === "ar" || code === "ur";
+}
+
+function syncDocumentLanguage(code: string): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = code;
+    document.documentElement.dir = isRtlLanguage(code) ? "rtl" : "ltr";
+  }
+}
+
+syncDocumentLanguage(currentLanguage);
+
 export function getAvailableLanguages(): LanguageOption[] {
   return Object.entries(locales)
     .map(([code, dict]) => ({
@@ -46,9 +61,7 @@ export function setLanguage(code: string): string {
       currentLanguage = base;
     }
   }
-  if (typeof document !== "undefined") {
-    document.documentElement.lang = currentLanguage;
-  }
+  syncDocumentLanguage(currentLanguage);
   listeners.forEach((fn) => fn(currentLanguage));
   return currentLanguage;
 }
@@ -58,8 +71,8 @@ export function subscribeLanguage(fn: (lang: string) => void): () => void {
   return () => listeners.delete(fn);
 }
 
-export function isRtlLanguage(code: string = currentLanguage): boolean {
-  return code === "ar" || code === "ur";
+export function useLanguage(): string {
+  return useSyncExternalStore(subscribeLanguage, getLanguage, getLanguage);
 }
 
 function formatMessage(template: string, args: Array<string | number>): string {

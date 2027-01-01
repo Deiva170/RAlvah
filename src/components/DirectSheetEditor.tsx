@@ -66,6 +66,7 @@ import {
   getFileExtension,
   replaceExtension,
 } from "../lib/types";
+import { t } from "../i18n";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -420,10 +421,10 @@ const DEFAULT_PAGE_META: PageLayoutMeta = {
 };
 
 const PAGE_PRESETS = [
-  { id: "a4", label: "A4", w: 595.28, h: 841.89 },
-  { id: "letter", label: "Carta", w: 612, h: 792 },
-  { id: "legal", label: "Oficio", w: 612, h: 1008 },
-  { id: "a3", label: "A3", w: 841.89, h: 1190.55 },
+  { id: "a4", labelKey: "page_a4", w: 595.28, h: 841.89 },
+  { id: "letter", labelKey: "page_letter", w: 612, h: 792 },
+  { id: "legal", labelKey: "page_legal", w: 612, h: 1008 },
+  { id: "a3", labelKey: "page_a3", w: 841.89, h: 1190.55 },
 ] as const;
 
 function detectPagePreset(meta: PageLayoutMeta): string {
@@ -689,9 +690,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
         setDoc(payload);
         markDirty(false);
         onDocumentSaved?.(savedPath);
-        onToast("success", "Documento guardado correctamente.");
+        onToast("success", t("saved_successfully"));
       } catch (err) {
-        onToast("error", `Error al guardar: ${formatErrorMessage(err)}`);
+        onToast("error", t("editor_save_error", formatErrorMessage(err)));
       } finally {
         setSaving(false);
       }
@@ -731,10 +732,10 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
         ext === "html" || ext === "htm"
           ? await htmlToPdf(path, picked)
           : await officeToPdf(path, picked);
-      onToast("success", `PDF exportado: ${outPath}`);
+      onToast("success", t("editor_pdf_exported", outPath));
       onExportedPdf?.(outPath);
     } catch (err) {
-      onToast("error", `Error al exportar PDF: ${formatErrorMessage(err)}`);
+      onToast("error", t("editor_pdf_export_error", formatErrorMessage(err)));
     } finally {
       setExporting(false);
     }
@@ -747,7 +748,7 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
         multiple: false,
         filters: [
           {
-            name: "Imágenes",
+            name: t("dialog_filter_images"),
             extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"],
           },
         ],
@@ -757,9 +758,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
       const mime = imageMimeFromPath(picked);
       const dataUrl = `data:${mime};base64,${bytesToBase64(bytes)}`;
       editor.chain().focus().setImage({ src: dataUrl }).run();
-      onToast("info", "Imagen insertada en el documento.");
+      onToast("info", t("editor_img_inserted"));
     } catch (err) {
-      onToast("error", `Error al insertar imagen: ${formatErrorMessage(err)}`);
+      onToast("error", t("editor_img_insert_error", formatErrorMessage(err)));
     }
   }, [editor, onToast]);
 
@@ -1126,7 +1127,7 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
     const nextIndex = doc.slides.length + 1;
     const slides = [
       ...doc.slides,
-      { index: nextIndex, title: `Diapositiva ${nextIndex}`, body: "" },
+      { index: nextIndex, title: t("editor_slide_n", nextIndex), body: "" },
     ];
     const nextDoc: EditableDocument = { ...doc, slides };
     docRef.current = nextDoc;
@@ -1151,7 +1152,7 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--canvas-backdrop)] text-[var(--text-secondary)]">
         <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
-        <p className="text-sm font-medium">Abriendo editor…</p>
+        <p className="text-sm font-medium">{t("editor_opening")}</p>
       </div>
     );
   }
@@ -1162,10 +1163,10 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
         <div className="glass-elevated flex max-w-md flex-col items-center gap-3 rounded-2xl p-6 text-center">
           <AlertTriangle className="h-10 w-10 text-[var(--danger)]" />
           <h3 className="text-base font-semibold text-[var(--text-primary)]">
-            No se pudo cargar el documento
+            {t("editor_load_error_title")}
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            {errorMsg || "Error desconocido."}
+            {errorMsg || t("editor_unknown_error")}
           </p>
         </div>
       </div>
@@ -1178,38 +1179,38 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
         type="button"
         disabled={saving}
         onClick={() => handleSave()}
-        data-tip="Guardar (Ctrl+S)"
+        data-tip={t("editor_save_tooltip")}
         data-tip-side="bottom"
-        aria-label="Guardar"
+        aria-label={t("Save")}
         className="glass-btn glass-btn-primary h-7 px-2.5 text-[11px]"
       >
         {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-        <span>Guardar</span>
+        <span>{t("Save")}</span>
         {dirty && <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />}
       </button>
       <button
         type="button"
         disabled={saving}
         onClick={handleSaveAs}
-        data-tip="Guardar como"
+        data-tip={t("save_as")}
         data-tip-side="bottom"
-        aria-label="Guardar como"
+        aria-label={t("save_as")}
         className="glass-btn h-7 px-2.5 text-[11px]"
       >
         <SaveAll className="h-3.5 w-3.5" />
-        <span className="hidden lg:inline">Guardar como</span>
+        <span className="hidden lg:inline">{t("save_as")}</span>
       </button>
       <button
         type="button"
         disabled={exporting}
         onClick={handleExportPdf}
-        data-tip="Exportar a PDF"
+        data-tip={t("editor_export_pdf_tooltip")}
         data-tip-side="bottom"
-        aria-label="Exportar a PDF"
+        aria-label={t("editor_export_pdf_tooltip")}
         className="glass-btn h-7 px-2.5 text-[11px]"
       >
         {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
-        <span className="hidden lg:inline">Exportar PDF</span>
+        <span className="hidden lg:inline">{t("editor_export_pdf_short")}</span>
       </button>
     </div>
   );
@@ -1237,12 +1238,12 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
                   editor?.chain().focus().setFontFamily(val).run();
                 }
               }}
-              data-tip="Tipo de fuente"
+              data-tip={t("editor_font_family")}
               data-tip-side="bottom"
-              aria-label="Tipo de fuente"
+              aria-label={t("editor_font_family")}
               className="glass-select h-7 w-[124px] py-0 pl-2 pr-5 text-[11px]"
             >
-              <option value="">Fuente</option>
+              <option value="">{t("editor_font_short")}</option>
               {FONT_FAMILIES.map((f) => (
                 <option key={f.label} value={f.value}>
                   {f.label}
@@ -1260,12 +1261,12 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
                   editor?.chain().focus().setFontSize(val).run();
                 }
               }}
-              data-tip="Tamaño de fuente"
+              data-tip={t("editor_font_size")}
               data-tip-side="bottom"
-              aria-label="Tamaño de fuente"
+              aria-label={t("editor_font_size")}
               className="glass-select h-7 w-[68px] py-0 pl-2 pr-4 text-[11px]"
             >
-              <option value="">Tam.</option>
+              <option value="">{t("editor_size_short")}</option>
               {FONT_SIZES.map((sz) => (
                 <option key={sz} value={sz}>
                   {sz}
@@ -1279,9 +1280,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
-              data-tip="Título 1"
+              data-tip={t("editor_h1")}
               data-tip-side="bottom"
-              aria-label="Título 1"
+              aria-label={t("editor_h1")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("heading", { level: 1 }) ? "glass-btn-active" : ""
               }`}
@@ -1291,9 +1292,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-              data-tip="Título 2"
+              data-tip={t("editor_h2")}
               data-tip-side="bottom"
-              aria-label="Título 2"
+              aria-label={t("editor_h2")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("heading", { level: 2 }) ? "glass-btn-active" : ""
               }`}
@@ -1303,9 +1304,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
-              data-tip="Título 3"
+              data-tip={t("editor_h3")}
               data-tip-side="bottom"
-              aria-label="Título 3"
+              aria-label={t("editor_h3")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("heading", { level: 3 }) ? "glass-btn-active" : ""
               }`}
@@ -1315,9 +1316,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().setParagraph().run()}
-              data-tip="Párrafo normal"
+              data-tip={t("editor_paragraph")}
               data-tip-side="bottom"
-              aria-label="Párrafo normal"
+              aria-label={t("editor_paragraph")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("paragraph") ? "glass-btn-active" : ""
               }`}
@@ -1331,9 +1332,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().toggleBold().run()}
-              data-tip="Negrita (Ctrl+B)"
+              data-tip={t("editor_bold")}
               data-tip-side="bottom"
-              aria-label="Negrita"
+              aria-label={t("editor_bold")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("bold") ? "glass-btn-active" : ""
               }`}
@@ -1343,9 +1344,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().toggleItalic().run()}
-              data-tip="Cursiva (Ctrl+I)"
+              data-tip={t("editor_italic")}
               data-tip-side="bottom"
-              aria-label="Cursiva"
+              aria-label={t("editor_italic")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("italic") ? "glass-btn-active" : ""
               }`}
@@ -1355,9 +1356,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().toggleUnderline().run()}
-              data-tip="Subrayado (Ctrl+U)"
+              data-tip={t("editor_underline")}
               data-tip-side="bottom"
-              aria-label="Subrayado"
+              aria-label={t("editor_underline")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("underline") ? "glass-btn-active" : ""
               }`}
@@ -1367,9 +1368,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
 
             {/* Text Color & Highlight Color */}
             <label
-              data-tip="Color de texto"
+              data-tip={t("editor_text_color")}
               data-tip-side="bottom"
-              aria-label="Color de texto"
+              aria-label={t("editor_text_color")}
               className="glass-icon-btn relative h-7 w-7 cursor-pointer overflow-hidden"
             >
               <TextColorIcon className="h-[17px] w-[17px]" color={textColor} />
@@ -1387,9 +1388,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
 
             <div className="flex items-center">
               <label
-                data-tip="Resaltar texto"
+                data-tip={t("editor_highlight")}
                 data-tip-side="bottom"
-                aria-label="Resaltar texto"
+                aria-label={t("editor_highlight")}
                 className={`glass-icon-btn relative h-7 w-7 cursor-pointer overflow-hidden ${
                   highlightActive ? "glass-btn-active" : ""
                 }`}
@@ -1410,9 +1411,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
                 <button
                   type="button"
                   onClick={() => editor?.chain().focus().unsetHighlight().run()}
-                  data-tip="Quitar resaltado"
+                  data-tip={t("editor_remove_highlight")}
                   data-tip-side="bottom"
-                  aria-label="Quitar resaltado"
+                  aria-label={t("editor_remove_highlight")}
                   className="glass-icon-btn h-6 w-5 text-[var(--text-muted)] hover:text-[var(--danger)]"
                 >
                   <X className="h-3 w-3" />
@@ -1426,9 +1427,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().toggleBulletList().run()}
-              data-tip="Lista con viñetas"
+              data-tip={t("editor_bullet_list")}
               data-tip-side="bottom"
-              aria-label="Lista con viñetas"
+              aria-label={t("editor_bullet_list")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("bulletList") ? "glass-btn-active" : ""
               }`}
@@ -1438,9 +1439,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-              data-tip="Lista numerada"
+              data-tip={t("editor_ordered_list")}
               data-tip-side="bottom"
-              aria-label="Lista numerada"
+              aria-label={t("editor_ordered_list")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive("orderedList") ? "glass-btn-active" : ""
               }`}
@@ -1454,9 +1455,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().setTextAlign("left").run()}
-              data-tip="Alinear izquierda"
+              data-tip={t("editor_align_left")}
               data-tip-side="bottom"
-              aria-label="Alinear izquierda"
+              aria-label={t("editor_align_left")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive({ textAlign: "left" }) ? "glass-btn-active" : ""
               }`}
@@ -1466,9 +1467,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().setTextAlign("center").run()}
-              data-tip="Centrar"
+              data-tip={t("editor_align_center")}
               data-tip-side="bottom"
-              aria-label="Centrar"
+              aria-label={t("editor_align_center")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive({ textAlign: "center" }) ? "glass-btn-active" : ""
               }`}
@@ -1478,9 +1479,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().setTextAlign("right").run()}
-              data-tip="Alinear derecha"
+              data-tip={t("editor_align_right")}
               data-tip-side="bottom"
-              aria-label="Alinear derecha"
+              aria-label={t("editor_align_right")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive({ textAlign: "right" }) ? "glass-btn-active" : ""
               }`}
@@ -1490,9 +1491,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
-              data-tip="Justificar"
+              data-tip={t("editor_align_justify")}
               data-tip-side="bottom"
-              aria-label="Justificar"
+              aria-label={t("editor_align_justify")}
               className={`glass-icon-btn h-7 w-7 ${
                 editor?.isActive({ textAlign: "justify" }) ? "glass-btn-active" : ""
               }`}
@@ -1512,9 +1513,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
                   .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
                   .run()
               }
-              data-tip="Insertar tabla (3×3)"
+              data-tip={t("editor_insert_table")}
               data-tip-side="bottom"
-              aria-label="Insertar tabla"
+              aria-label={t("editor_insert_table")}
               className="glass-icon-btn h-7 w-7"
             >
               <TableGridIcon className="h-[17px] w-[17px]" />
@@ -1522,9 +1523,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             <button
               type="button"
               onClick={handleInsertImage}
-              data-tip="Insertar imagen desde archivo"
+              data-tip={t("editor_insert_image")}
               data-tip-side="bottom"
-              aria-label="Insertar imagen"
+              aria-label={t("editor_insert_image")}
               className="glass-icon-btn h-7 w-7"
             >
               <ImageInsertIcon className="h-[17px] w-[17px]" />
@@ -1534,9 +1535,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
               onClick={() =>
                 editor?.chain().focus().insertContent('<hr data-page-break="true" />').run()
               }
-              data-tip="Insertar salto de página"
+              data-tip={t("editor_page_break")}
               data-tip-side="bottom"
-              aria-label="Insertar salto de página"
+              aria-label={t("editor_page_break")}
               className="glass-icon-btn h-7 w-7 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <SeparatorHorizontal className="h-[16px] w-[16px]" />
@@ -1549,9 +1550,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
               type="button"
               onClick={() => editor?.chain().focus().undo().run()}
               disabled={!editor?.can().undo()}
-              data-tip="Deshacer (Ctrl+Z)"
+              data-tip={t("editor_undo")}
               data-tip-side="bottom"
-              aria-label="Deshacer"
+              aria-label={t("Undo")}
               className="glass-icon-btn h-7 w-7"
             >
               <UndoIcon className="h-[17px] w-[17px]" />
@@ -1560,9 +1561,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
               type="button"
               onClick={() => editor?.chain().focus().redo().run()}
               disabled={!editor?.can().redo()}
-              data-tip="Rehacer (Ctrl+Y)"
+              data-tip={t("editor_redo")}
               data-tip-side="bottom"
-              aria-label="Rehacer"
+              aria-label={t("editor_redo")}
               className="glass-icon-btn h-7 w-7"
             >
               <RedoIcon className="h-[17px] w-[17px]" />
@@ -1582,14 +1583,14 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
                     : { width_pt: chosen.w, height_pt: chosen.h }
                 );
               }}
-              data-tip="Formato de hoja"
+              data-tip={t("editor_page_format")}
               data-tip-side="bottom"
-              aria-label="Formato de hoja"
+              aria-label={t("editor_page_format")}
               className="glass-select h-7 w-[78px] py-0 pl-2 pr-4 text-[11px]"
             >
               {PAGE_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {t(p.labelKey)}
                 </option>
               ))}
               {activePreset === "custom" && (
@@ -1608,9 +1609,9 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
                   height_pt: effectiveMeta.width_pt,
                 })
               }
-              data-tip={isLandscape ? "Cambiar a vertical" : "Cambiar a horizontal"}
+              data-tip={isLandscape ? t("editor_to_portrait") : t("editor_to_landscape")}
               data-tip-side="bottom"
-              aria-label="Cambiar orientación de hoja"
+              aria-label={t("editor_toggle_orientation")}
               className={`glass-icon-btn h-7 w-7 ${isLandscape ? "glass-btn-active" : ""}`}
             >
               {isLandscape ? (
@@ -1627,6 +1628,7 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
         {/* Visual Paper Sheet (exact original page size, orientation & margins) */}
         <div
           ref={sheetScrollRef}
+          dir="ltr"
           className="glass-scrollbar flex-1 overflow-auto bg-[var(--editor-canvas-bg)] px-6 py-8"
         >
           <div className="mx-auto flex w-fit min-w-full justify-center">
@@ -1667,24 +1669,24 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
         {/* Top Toolbar */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border)] bg-[var(--glass-surface)] px-4 py-2 backdrop-blur-xl">
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={addSheetRow} data-tip="Agregar fila" data-tip-side="bottom" className="glass-btn h-7 px-2.5 text-[11px]">
+            <button type="button" onClick={addSheetRow} data-tip={t("editor_add_row_tip")} data-tip-side="bottom" className="glass-btn h-7 px-2.5 text-[11px]">
               <Plus className="h-3.5 w-3.5" />
-              <span>Fila</span>
+              <span>{t("editor_row")}</span>
             </button>
-            <button type="button" onClick={addSheetCol} data-tip="Agregar columna" data-tip-side="bottom" className="glass-btn h-7 px-2.5 text-[11px]">
+            <button type="button" onClick={addSheetCol} data-tip={t("editor_add_col_tip")} data-tip-side="bottom" className="glass-btn h-7 px-2.5 text-[11px]">
               <Plus className="h-3.5 w-3.5" />
-              <span>Col.</span>
+              <span>{t("editor_col")}</span>
             </button>
             <button
               type="button"
               onClick={deleteActiveSheetRow}
               disabled={rows.length <= 1}
-              data-tip="Eliminar fila seleccionada"
+              data-tip={t("editor_delete_row_tip")}
               data-tip-side="bottom"
               className="glass-btn glass-btn-danger h-7 px-2.5 text-[11px]"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>Eliminar fila</span>
+              <span>{t("delete_row")}</span>
             </button>
           </div>
 
@@ -1701,13 +1703,13 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             type="text"
             value={cellValue}
             onChange={(e) => updateSheetCell(activeCell.row, activeCell.col, e.target.value)}
-            placeholder="Escribe un valor o fórmula…"
+            placeholder={t("editor_formula_placeholder")}
             className="glass-input h-7 flex-1 font-mono text-xs"
           />
         </div>
 
         {/* Editable Grid */}
-        <div className="glass-scrollbar flex-1 overflow-auto p-4">
+        <div dir="ltr" className="glass-scrollbar flex-1 overflow-auto p-4">
           <div className="inline-block min-w-full overflow-hidden rounded-xl border border-[var(--glass-border-strong)] bg-white shadow-[var(--shadow-glass)]">
             <table className="border-collapse text-xs text-slate-900">
               <thead>
@@ -1808,20 +1810,20 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
       {/* Toolbar */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border)] bg-[var(--glass-surface)] px-4 py-2 backdrop-blur-xl">
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={addSlide} data-tip="Agregar diapositiva" data-tip-side="bottom" className="glass-btn h-7 px-2.5 text-[11px]">
+          <button type="button" onClick={addSlide} data-tip={t("editor_add_slide_tip")} data-tip-side="bottom" className="glass-btn h-7 px-2.5 text-[11px]">
             <Plus className="h-3.5 w-3.5" />
-            <span>Diapositiva</span>
+            <span>{t("editor_slide")}</span>
           </button>
           <button
             type="button"
             onClick={deleteActiveSlide}
             disabled={doc.slides.length <= 1}
-            data-tip="Eliminar diapositiva actual"
+            data-tip={t("editor_delete_slide_tip")}
             data-tip-side="bottom"
             className="glass-btn glass-btn-danger h-7 px-2.5 text-[11px]"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            <span>Eliminar diapositiva</span>
+            <span>{t("delete_slide")}</span>
           </button>
           <span className="ml-2 text-xs text-[var(--text-muted)]">
             {activeSlideIdx + 1} / {doc.slides.length}
@@ -1848,38 +1850,38 @@ const DirectSheetEditor = forwardRef<DirectSheetEditorHandle, DirectSheetEditorP
             >
               <div className="flex aspect-video w-full flex-col justify-center overflow-hidden rounded-md bg-white px-2.5 py-2 text-slate-900 shadow-sm">
                 <div className="truncate text-[9px] font-bold">
-                  {sl.title || `Diapositiva ${idx + 1}`}
+                  {sl.title || t("editor_slide_n", idx + 1)}
                 </div>
                 <div className="mt-0.5 line-clamp-3 text-[7px] leading-tight text-slate-500">
-                  {sl.body || "Sin contenido"}
+                  {sl.body || t("editor_no_content")}
                 </div>
               </div>
               <span className="px-1 text-[10px] font-medium text-[var(--text-muted)]">
-                Slide {idx + 1}
+                {t("editor_slide_n", idx + 1)}
               </span>
             </button>
           ))}
         </aside>
 
         {/* Center 16:9 Editable Slide */}
-        <div className="glass-scrollbar flex flex-1 flex-col items-center justify-center overflow-auto p-6 md:p-10">
+        <div dir="ltr" className="glass-scrollbar flex flex-1 flex-col items-center justify-center overflow-auto p-6 md:p-10">
           {activeSlide && (
             <div className="flex aspect-video w-full max-w-[920px] flex-col rounded-xl bg-white p-10 text-slate-900 shadow-[0_22px_60px_rgba(0,0,0,0.35)] md:p-14">
               <input
                 type="text"
                 value={activeSlide.title}
                 onChange={(e) => updateSlide("title", e.target.value)}
-                placeholder="Título de la diapositiva"
+                placeholder={t("slide_title_placeholder")}
                 className="w-full border-b border-transparent bg-transparent pb-2 text-3xl font-bold tracking-tight text-slate-900 outline-none placeholder:text-slate-300 focus:border-blue-400 md:text-4xl"
               />
               <textarea
                 value={activeSlide.body}
                 onChange={(e) => updateSlide("body", e.target.value)}
-                placeholder="Haz clic aquí para escribir el contenido de la diapositiva…"
+                placeholder={t("slide_body_placeholder")}
                 className="mt-5 w-full flex-1 resize-none bg-transparent text-base leading-relaxed text-slate-700 outline-none placeholder:text-slate-300 md:text-lg"
               />
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-400">
-                <span>RAlvah Presentación</span>
+                <span>{t("editor_presentation_footer")}</span>
                 <span>
                   {activeSlideIdx + 1} / {doc.slides.length}
                 </span>

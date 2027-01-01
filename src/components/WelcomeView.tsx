@@ -52,9 +52,7 @@ interface WelcomeViewProps {
 interface QuickActionDef {
   id: ToolId;
   labelKey: string;
-  fallbackLabel: string;
   descKey: string;
-  fallbackDesc: string;
   icon: typeof FileEdit;
   color: string;
   bg: string;
@@ -63,50 +61,40 @@ interface QuickActionDef {
 const QUICK_ACTIONS: QuickActionDef[] = [
   {
     id: "edit",
-    labelKey: "Edit Document",
-    fallbackLabel: "Editar documento",
-    descKey: "edit_doc_desc",
-    fallbackDesc: "Word, Excel, PowerPoint, TXT, MD y HTML",
+    labelKey: "welcome_qa_edit",
+    descKey: "welcome_qa_edit_desc",
     icon: FileEdit,
     color: "#60a5fa",
     bg: "rgba(96, 165, 250, 0.16)",
   },
   {
     id: "ocr",
-    labelKey: "tool_ocr_title",
-    fallbackLabel: "Escáner OCR",
-    descKey: "tool_ocr_desc",
-    fallbackDesc: "Extrae texto con IA (Flash o Preciso)",
+    labelKey: "welcome_qa_ocr",
+    descKey: "welcome_qa_ocr_desc",
     icon: ScanText,
     color: "#a78bfa",
     bg: "rgba(167, 139, 250, 0.16)",
   },
   {
     id: "organize",
-    labelKey: "tool_rotate_title",
-    fallbackLabel: "Organizar páginas",
-    descKey: "tool_rotate_desc",
-    fallbackDesc: "Reordena, rota o elimina páginas",
+    labelKey: "welcome_qa_organize",
+    descKey: "welcome_qa_organize_desc",
     icon: Layers,
     color: "#38bdf8",
     bg: "rgba(56, 189, 248, 0.16)",
   },
   {
     id: "merge",
-    labelKey: "tool_merge_title",
-    fallbackLabel: "Fusionar PDF",
-    descKey: "tool_merge_desc",
-    fallbackDesc: "Combina varios PDFs en uno solo",
+    labelKey: "welcome_qa_merge",
+    descKey: "welcome_qa_merge_desc",
     icon: FileCheck2,
     color: "#34d399",
     bg: "rgba(52, 211, 153, 0.16)",
   },
   {
     id: "compress",
-    labelKey: "tool_compress_title",
-    fallbackLabel: "Comprimir PDF",
-    descKey: "tool_compress_desc",
-    fallbackDesc: "Reduce el peso conservando nitidez",
+    labelKey: "welcome_qa_compress",
+    descKey: "welcome_qa_compress_desc",
     icon: Minimize2,
     color: "#fbbf24",
     bg: "rgba(251, 191, 36, 0.16)",
@@ -114,9 +102,7 @@ const QUICK_ACTIONS: QuickActionDef[] = [
   {
     id: "convert",
     labelKey: "tool_pdf_word_title",
-    fallbackLabel: "PDF → Word",
-    descKey: "tool_pdf_word_desc",
-    fallbackDesc: "Convierte PDF a .docx editable",
+    descKey: "welcome_qa_pdf_word_desc",
     icon: FileText,
     color: "#818cf8",
     bg: "rgba(129, 140, 248, 0.16)",
@@ -124,29 +110,20 @@ const QUICK_ACTIONS: QuickActionDef[] = [
   {
     id: "convert",
     labelKey: "tool_office_pdf_title",
-    fallbackLabel: "Office → PDF",
-    descKey: "tool_office_pdf_desc",
-    fallbackDesc: "Convierte Word, Excel y PowerPoint",
+    descKey: "welcome_qa_office_pdf_desc",
     icon: FileInput,
     color: "#f472b6",
     bg: "rgba(244, 114, 182, 0.16)",
   },
   {
     id: "compare",
-    labelKey: "Compare",
-    fallbackLabel: "Comparar PDF",
-    descKey: "compare_desc",
-    fallbackDesc: "Detecta diferencias entre dos PDFs",
+    labelKey: "welcome_qa_compare",
+    descKey: "welcome_qa_compare_desc",
     icon: GitCompare,
     color: "#fb7185",
     bg: "rgba(251, 113, 133, 0.16)",
   },
 ];
-
-function safeT(key: string, fallback: string): string {
-  const val = t(key);
-  return val === key ? fallback : val;
-}
 
 function getParentFolder(filePath: string): string {
   const normalized = filePath.replace(/\\/g, "/");
@@ -210,9 +187,9 @@ export default function WelcomeView({
         <button
           type="button"
           onClick={() => setHistoryOpen(true)}
-          data-tip="Mostrar historial"
+          data-tip={t("welcome_show_history")}
           data-tip-side="right"
-          aria-label="Mostrar historial"
+          aria-label={t("welcome_show_history")}
           className="glass-panel glass-icon-btn absolute left-3.5 top-3.5 z-30 h-9 w-9 rounded-xl text-[var(--accent)] hover:border-[var(--glass-border-strong)]"
         >
           <Clock className="h-4 w-4" />
@@ -224,9 +201,9 @@ export default function WelcomeView({
         <button
           type="button"
           onClick={onToggleAiHome}
-          data-tip={aiOffline ? "Volver al inicio — Sin internet" : "Volver al inicio"}
+          data-tip={aiOffline ? t("welcome_back_home_offline") : t("welcome_back_home")}
           data-tip-side="left"
-          aria-label="Volver al inicio"
+          aria-label={t("welcome_back_home")}
           className={`ai-stag-btn glass-panel absolute right-4 top-3.5 z-30 flex h-10 w-10 items-center justify-center rounded-2xl border shadow-[var(--shadow-glass)] transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
             aiOffline ? "border-amber-500/55" : "border-emerald-500/40"
           } ${
@@ -237,16 +214,16 @@ export default function WelcomeView({
         >
           <img
             src={logoSrc}
-            alt="Volver al inicio"
+            alt={t("welcome_back_home")}
             className="h-7 w-7 object-contain"
             draggable={false}
           />
           {aiOffline && (
             <span
-              className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm"
-              title="Sin conexión a internet"
+              className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm ring-2 ring-[var(--glass-elevated)]"
+              title={t("offline_tooltip_short")}
             >
-              <WifiOff className="h-2.5 w-2.5" />
+              <WifiOff className="h-3 w-3" />
             </span>
           )}
         </button>
@@ -261,7 +238,7 @@ export default function WelcomeView({
           <div className="flex h-12 shrink-0 select-none items-center justify-between border-b border-[var(--glass-border)] px-3.5">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-                Historial
+                {t("welcome_history")}
               </span>
               <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] tabular-nums">
                 {recentFiles.length}
@@ -272,9 +249,9 @@ export default function WelcomeView({
                 <button
                   type="button"
                   onClick={onClearRecent}
-                  data-tip="Limpiar historial"
+                  data-tip={t("welcome_clear_history")}
                   data-tip-side="right"
-                  aria-label="Limpiar historial"
+                  aria-label={t("welcome_clear_history")}
                   className="glass-icon-btn h-7 w-7 text-[var(--text-muted)] hover:text-[var(--danger)]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -283,9 +260,9 @@ export default function WelcomeView({
               <button
                 type="button"
                 onClick={() => setHistoryOpen(false)}
-                data-tip="Ocultar historial"
+                data-tip={t("welcome_hide_history")}
                 data-tip-side="right"
-                aria-label="Ocultar historial"
+                aria-label={t("welcome_hide_history")}
                 className="glass-icon-btn h-7 w-7 text-[var(--accent)] hover:bg-[var(--glass-hover)]"
               >
                 <Clock className="h-4 w-4" />
@@ -300,10 +277,10 @@ export default function WelcomeView({
                 <Clock className="h-4 w-4" />
               </div>
               <p className="text-xs font-medium text-[var(--text-secondary)]">
-                Aún no has abierto documentos
+                {t("recent_files_empty")}
               </p>
               <p className="text-[11px] leading-snug text-[var(--text-muted)]">
-                Aquí aparecerán tus archivos recientes para reabrirlos al instante.
+                {t("welcome_recent_empty_desc")}
               </p>
             </div>
           ) : (
@@ -349,9 +326,9 @@ export default function WelcomeView({
                       e.stopPropagation();
                       onRemoveRecent(filePath);
                     }}
-                    data-tip="Quitar del historial"
+                    data-tip={t("welcome_remove_recent")}
                     data-tip-side="right"
-                    aria-label="Quitar del historial"
+                    aria-label={t("welcome_remove_recent")}
                     className="glass-icon-btn absolute right-1.5 top-1/2 h-6 w-6 -translate-y-1/2 text-[var(--text-muted)] opacity-0 transition-opacity hover:text-[var(--danger)] group-hover:opacity-100"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -383,14 +360,14 @@ export default function WelcomeView({
                   onClick={onToggleAiHome}
                   data-tip={
                     aiOffline
-                      ? "Asistente IA — Sin conexión a internet"
-                      : "Abrir Asistente IA"
+                      ? t("offline_ai_assistant_tooltip")
+                      : t("ai_open_assistant_tooltip")
                   }
                   data-tip-side="right"
                   aria-label={
                     aiOffline
-                      ? "Asistente IA — Sin conexión a internet"
-                      : "Abrir Asistente IA"
+                      ? t("offline_ai_assistant_tooltip")
+                      : t("ai_open_assistant_tooltip")
                   }
                   className={`ai-stag-btn relative flex h-20 w-20 cursor-pointer items-center justify-center rounded-3xl border bg-[var(--glass-elevated)] shadow-[var(--shadow-glass)] transition-all duration-300 hover:scale-105 ${
                     aiOffline
@@ -407,7 +384,7 @@ export default function WelcomeView({
                   {aiOffline ? (
                     <span
                       className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm ring-2 ring-[var(--glass-elevated)]"
-                      title="Sin conexión a internet"
+                      title={t("offline_tooltip_short")}
                     >
                       <WifiOff className="h-3.5 w-3.5" />
                     </span>
@@ -416,7 +393,7 @@ export default function WelcomeView({
                       className="absolute -bottom-1.5 -right-1.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide text-white shadow-sm"
                       style={{ background: "#10b981" }}
                     >
-                      IA
+                      {t("ai_badge_short")}
                     </span>
                   )}
                 </button>
@@ -439,10 +416,7 @@ export default function WelcomeView({
                 </span>
               </div>
             <p className="max-w-lg text-sm text-[var(--text-secondary)]">
-              {safeT(
-                "header_subtitle",
-                "Centro de procesamiento y edición de PDF y documentos offline"
-              )}
+              {t("header_subtitle")}
             </p>
 
             <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
@@ -452,7 +426,7 @@ export default function WelcomeView({
                 className="glass-btn glass-btn-primary px-5 py-2.5 text-sm font-medium"
               >
                 <FolderOpen className="h-4 w-4" />
-                <span>+ Abrir archivos</span>
+                <span>{t("welcome_open_files")}</span>
               </button>
               <button
                 type="button"
@@ -460,7 +434,7 @@ export default function WelcomeView({
                 className="glass-btn px-5 py-2.5 text-sm font-medium"
               >
                 <FolderSearch className="h-4 w-4" />
-                <span>Procesar carpeta</span>
+                <span>{t("welcome_process_folder")}</span>
               </button>
             </div>
           </div>
@@ -489,12 +463,10 @@ export default function WelcomeView({
               <Upload className="h-5 w-5" />
             </div>
             <div className="text-sm font-medium text-[var(--text-primary)]">
-              {isDragOver
-                ? "Suelta tus archivos para abrirlos en RAlvah"
-                : "Arrastra y suelta tus archivos aquí o haz clic para explorar"}
+              {isDragOver ? t("welcome_drop_active") : t("welcome_drop_idle")}
             </div>
             <div className="text-xs text-[var(--text-muted)]">
-              PDF · Word (.docx, .odt) · Excel (.xlsx, .csv) · PowerPoint (.pptx) · TXT · Markdown · HTML · Imágenes
+              {t("welcome_supported_formats")}
             </div>
           </button>
 
@@ -502,7 +474,7 @@ export default function WelcomeView({
           <div className="w-full">
             <div className="mb-3 flex items-center justify-between px-1">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Acciones rápidas
+                {t("welcome_quick_actions")}
               </h2>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -514,7 +486,7 @@ export default function WelcomeView({
                     type="button"
                     onClick={() => onQuickAction(action.id)}
                     style={{ animationDelay: `${idx * 55}ms` }}
-                    className="glass-card stagger-card flex flex-col items-start gap-2.5 p-4 text-left"
+                    className="glass-card stagger-card flex flex-col items-start gap-2.5 p-4 text-start"
                   >
                     <div
                       className="flex h-9 w-9 items-center justify-center rounded-xl"
@@ -524,10 +496,10 @@ export default function WelcomeView({
                     </div>
                     <div className="min-w-0">
                       <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                        {safeT(action.labelKey, action.fallbackLabel)}
+                        {t(action.labelKey)}
                       </div>
                       <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-muted)]">
-                        {safeT(action.descKey, action.fallbackDesc)}
+                        {t(action.descKey)}
                       </div>
                     </div>
                   </button>

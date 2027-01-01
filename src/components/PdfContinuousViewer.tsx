@@ -17,6 +17,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { formatErrorMessage } from "../lib/types";
+import { t } from "../i18n";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -202,7 +203,7 @@ function PdfPageCanvas({
       {!isLoaded && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white text-slate-400">
           <Loader2 className="h-5 w-5 animate-spin opacity-60" />
-          <span className="text-[11px] font-medium">Página {pageNumber}</span>
+          <span className="text-[11px] font-medium">{t("pdf_page_n", pageNumber)}</span>
         </div>
       )}
     </div>
@@ -343,7 +344,7 @@ export default function PdfContinuousViewer({
         const lower = msg.toLowerCase();
         if (lower.includes("password") || lower.includes("encrypted")) {
           setIsEncrypted(true);
-          setErrorMsg("Este PDF está protegido con contraseña.");
+          setErrorMsg(t("pdf_encrypted_desc"));
         } else {
           setErrorMsg(msg);
         }
@@ -456,16 +457,16 @@ export default function PdfContinuousViewer({
               type="button"
               disabled={currentPage <= 1 || pageCount === 0}
               onClick={() => scrollToPage(currentPage - (bookView ? 2 : 1))}
-              data-tip="Página anterior"
+              data-tip={t("pdf_prev_page")}
               data-tip-side="bottom"
-              aria-label="Página anterior"
+              aria-label={t("pdf_prev_page")}
               className="glass-icon-btn h-7 w-7 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
 
             <form onSubmit={handlePageInputSubmit} className="flex items-center gap-1.5 px-1">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">Página</span>
+              <span className="text-[11px] font-medium text-[var(--text-muted)]">{t("pdf_page_label")}</span>
               <input
                 type="text"
                 inputMode="numeric"
@@ -483,9 +484,9 @@ export default function PdfContinuousViewer({
               type="button"
               disabled={currentPage >= pageCount || pageCount === 0}
               onClick={() => scrollToPage(currentPage + (bookView ? 2 : 1))}
-              data-tip="Página siguiente"
+              data-tip={t("pdf_next_page")}
               data-tip-side="bottom"
-              aria-label="Página siguiente"
+              aria-label={t("pdf_next_page")}
               className="glass-icon-btn h-7 w-7 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <ChevronRight className="h-4 w-4" />
@@ -499,9 +500,9 @@ export default function PdfContinuousViewer({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}
-              data-tip="Alejar"
+              data-tip={t("Zoom out")}
               data-tip-side="bottom"
-              aria-label="Alejar"
+              aria-label={t("Zoom out")}
               className="glass-icon-btn h-7 w-7 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <Minus className="h-3.5 w-3.5" />
@@ -513,9 +514,9 @@ export default function PdfContinuousViewer({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(3.0, Number((z + 0.15).toFixed(2))))}
-              data-tip="Acercar"
+              data-tip={t("Zoom in")}
               data-tip-side="bottom"
-              aria-label="Acercar"
+              aria-label={t("Zoom in")}
               className="glass-icon-btn h-7 w-7 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -523,13 +524,13 @@ export default function PdfContinuousViewer({
             <button
               type="button"
               onClick={handleFitWidth}
-              data-tip="Ajustar al ancho"
+              data-tip={t("fit_width")}
               data-tip-side="bottom"
-              aria-label="Ajustar al ancho"
+              aria-label={t("fit_width")}
               className="glass-btn glass-btn-ghost h-7 px-2 text-[11px]"
             >
               <Maximize2 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Ajustar</span>
+              <span className="hidden sm:inline">{t("Fit")}</span>
             </button>
           </div>
 
@@ -539,37 +540,37 @@ export default function PdfContinuousViewer({
           <button
             type="button"
             onClick={() => onBookViewChange(!bookView)}
-            data-tip="Vista libro (2 páginas a la vez)"
+            data-tip={t("book_view_toggle")}
             data-tip-side="bottom"
-            aria-label="Vista libro"
+            aria-label={t("book_view_toggle")}
             className={`glass-btn h-7 px-2.5 text-[11px] ${
               bookView ? "glass-btn-active" : "glass-btn-ghost"
             }`}
           >
             <BookOpen className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Libro</span>
+            <span className="hidden md:inline">{t("pdf_book_short")}</span>
           </button>
 
           {/* Edit (opens ConvertBeforeEditModal) */}
           <button
             type="button"
             onClick={onRequestEdit}
-            data-tip="Convertir y editar documento"
+            data-tip={t("pdf_edit_tooltip")}
             data-tip-side="bottom"
-            aria-label="Editar"
+            aria-label={t("rail_edit")}
             className="glass-btn glass-btn-primary h-7 px-2.5 text-[11px]"
           >
             <FileEdit className="h-3.5 w-3.5" />
-            <span>Editar</span>
+            <span>{t("rail_edit")}</span>
           </button>
 
           {!inspectorOpen && (
             <button
               type="button"
               onClick={onToggleInspector}
-              data-tip="Mostrar panel de herramientas"
+              data-tip={t("pdf_show_tools")}
               data-tip-side="bottom"
-              aria-label="Mostrar panel de herramientas"
+              aria-label={t("pdf_show_tools")}
               className="glass-icon-btn h-7 w-7 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <PanelRightOpen className="h-3.5 w-3.5" />
@@ -581,12 +582,13 @@ export default function PdfContinuousViewer({
       {/* Scrollable continuous viewport */}
       <div
         ref={scrollContainerRef}
+        dir="ltr"
         className="glass-scrollbar flex-1 overflow-y-auto overflow-x-auto px-6 pt-3 pb-12"
       >
         {loading && (
           <div className="flex h-full min-h-[420px] flex-col items-center justify-center gap-3 text-[var(--text-secondary)]">
             <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
-            <p className="text-sm font-medium">Cargando páginas del PDF…</p>
+            <p className="text-sm font-medium">{t("pdf_loading_pages")}</p>
           </div>
         )}
 
@@ -599,7 +601,7 @@ export default function PdfContinuousViewer({
                 <AlertTriangle className="h-10 w-10 text-[var(--danger)]" />
               )}
               <h3 className="text-base font-semibold text-[var(--text-primary)]">
-                {isEncrypted ? "PDF protegido" : "No se pudo abrir el PDF"}
+                {isEncrypted ? t("pdf_protected_title") : t("pdf_open_error_title")}
               </h3>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 {errorMsg}
@@ -611,7 +613,7 @@ export default function PdfContinuousViewer({
                   className="glass-btn glass-btn-primary mt-1"
                 >
                   <Lock className="h-3.5 w-3.5" />
-                  <span>Desbloquear PDF</span>
+                  <span>{t("Unlock PDF")}</span>
                 </button>
               )}
             </div>

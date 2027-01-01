@@ -20,6 +20,7 @@ import {
   Tag,
   Wrench,
 } from "lucide-react";
+import { t } from "../i18n";
 import type { ToolId } from "../lib/types";
 
 interface RightToolRailProps {
@@ -30,31 +31,31 @@ interface RightToolRailProps {
 
 interface RailItem {
   id: ToolId;
-  label: string;
+  labelKey: string;
   icon: typeof FileEdit;
 }
 
 const RAIL_ITEMS: RailItem[] = [
-  { id: "edit", label: "Editar", icon: FileEdit },
-  { id: "ocr", label: "OCR", icon: ScanText },
-  { id: "organize", label: "Organizar", icon: Layers },
-  { id: "merge", label: "Fusionar", icon: FileCheck2 },
-  { id: "split", label: "Dividir", icon: Scissors },
-  { id: "rotate", label: "Rotar", icon: RotateCw },
-  { id: "crop", label: "Recortar", icon: Crop },
-  { id: "watermark", label: "Marca de agua", icon: Droplets },
-  { id: "sign", label: "Firmar", icon: PenTool },
-  { id: "page_numbers", label: "Núm. página", icon: Hash },
-  { id: "security", label: "Contraseña", icon: Lock },
-  { id: "compress", label: "Comprimir", icon: Minimize2 },
-  { id: "redact", label: "Censurar", icon: EyeOff },
-  { id: "flatten", label: "Aplanar", icon: Stamp },
-  { id: "metadata", label: "Metadatos", icon: Tag },
-  { id: "compare", label: "Comparar", icon: GitCompare },
-  { id: "repair", label: "Reparar", icon: Wrench },
-  { id: "convert", label: "Convertir", icon: ArrowLeftRight },
-  { id: "images", label: "Imágenes ↔ PDF", icon: ImageIcon },
-  { id: "batch_ocr", label: "OCR por lotes", icon: FolderSync },
+  { id: "edit", labelKey: "rail_edit", icon: FileEdit },
+  { id: "ocr", labelKey: "rail_ocr", icon: ScanText },
+  { id: "organize", labelKey: "rail_organize", icon: Layers },
+  { id: "merge", labelKey: "rail_merge", icon: FileCheck2 },
+  { id: "split", labelKey: "rail_split", icon: Scissors },
+  { id: "rotate", labelKey: "rail_rotate", icon: RotateCw },
+  { id: "crop", labelKey: "rail_crop", icon: Crop },
+  { id: "watermark", labelKey: "rail_watermark", icon: Droplets },
+  { id: "sign", labelKey: "rail_sign", icon: PenTool },
+  { id: "page_numbers", labelKey: "rail_page_numbers", icon: Hash },
+  { id: "security", labelKey: "rail_security", icon: Lock },
+  { id: "compress", labelKey: "rail_compress", icon: Minimize2 },
+  { id: "redact", labelKey: "rail_redact", icon: EyeOff },
+  { id: "flatten", labelKey: "rail_flatten", icon: Stamp },
+  { id: "metadata", labelKey: "rail_metadata", icon: Tag },
+  { id: "compare", labelKey: "rail_compare", icon: GitCompare },
+  { id: "repair", labelKey: "rail_repair", icon: Wrench },
+  { id: "convert", labelKey: "rail_convert", icon: ArrowLeftRight },
+  { id: "images", labelKey: "rail_images", icon: ImageIcon },
+  { id: "batch_ocr", labelKey: "rail_batch_ocr", icon: FolderSync },
 ];
 
 export default function RightToolRail({
@@ -70,13 +71,14 @@ export default function RightToolRail({
       {RAIL_ITEMS.map((item) => {
         const Icon = item.icon;
         const isActive = inspectorOpen && activeTool === item.id;
+        const label = t(item.labelKey);
         return (
           <button
             key={item.id}
             type="button"
-            data-tip={item.label}
+            data-tip={label}
             data-tip-side="left"
-            aria-label={item.label}
+            aria-label={label}
             onClick={() => onSelectTool(item.id)}
             className={`group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all duration-150 ${
               isActive

@@ -81,6 +81,7 @@ import {
   type OpenDocument,
   type ToolId,
 } from "../lib/types";
+import { t } from "../i18n";
 
 interface ToolInspectorPanelProps {
   tool: ToolId;
@@ -94,27 +95,27 @@ interface ToolInspectorPanelProps {
   onToast: (type: "success" | "error" | "info", message: string) => void;
 }
 
-const TOOL_META: Record<ToolId, { title: string; icon: typeof FileEdit }> = {
-  edit: { title: "Editar documento", icon: FileEdit },
-  ocr: { title: "Escáner OCR", icon: ScanText },
-  organize: { title: "Organizar páginas", icon: Layers },
-  merge: { title: "Fusionar PDF", icon: FileCheck2 },
-  split: { title: "Dividir PDF", icon: Scissors },
-  rotate: { title: "Rotar páginas", icon: RotateCw },
-  crop: { title: "Recortar PDF", icon: Crop },
-  watermark: { title: "Marca de agua", icon: Droplets },
-  sign: { title: "Firmar PDF", icon: PenTool },
-  page_numbers: { title: "Números de página", icon: Hash },
-  security: { title: "Proteger / Desbloquear", icon: Lock },
-  compress: { title: "Comprimir PDF", icon: Minimize2 },
-  redact: { title: "Censurar texto", icon: EyeOff },
-  flatten: { title: "Aplanar PDF", icon: Stamp },
-  metadata: { title: "Metadatos PDF", icon: Tag },
-  compare: { title: "Comparar PDFs", icon: GitCompare },
-  repair: { title: "Reparar PDF", icon: Wrench },
-  convert: { title: "Convertir formatos", icon: ArrowLeftRight },
-  images: { title: "Imágenes ↔ PDF", icon: ImageIcon },
-  batch_ocr: { title: "OCR por lotes", icon: FolderSync },
+const TOOL_META: Record<ToolId, { titleKey: string; icon: typeof FileEdit }> = {
+  edit: { titleKey: "welcome_qa_edit", icon: FileEdit },
+  ocr: { titleKey: "welcome_qa_ocr", icon: ScanText },
+  organize: { titleKey: "welcome_qa_organize", icon: Layers },
+  merge: { titleKey: "welcome_qa_merge", icon: FileCheck2 },
+  split: { titleKey: "tool_split_panel", icon: Scissors },
+  rotate: { titleKey: "tool_rotate_panel", icon: RotateCw },
+  crop: { titleKey: "tool_crop_panel", icon: Crop },
+  watermark: { titleKey: "rail_watermark", icon: Droplets },
+  sign: { titleKey: "tool_sign_panel", icon: PenTool },
+  page_numbers: { titleKey: "tool_pn_panel", icon: Hash },
+  security: { titleKey: "tool_security_panel", icon: Lock },
+  compress: { titleKey: "welcome_qa_compress", icon: Minimize2 },
+  redact: { titleKey: "tool_redact_panel", icon: EyeOff },
+  flatten: { titleKey: "tool_flatten_panel", icon: Stamp },
+  metadata: { titleKey: "tool_metadata_panel", icon: Tag },
+  compare: { titleKey: "welcome_qa_compare", icon: GitCompare },
+  repair: { titleKey: "tool_repair_panel", icon: Wrench },
+  convert: { titleKey: "tool_convert_panel", icon: ArrowLeftRight },
+  images: { titleKey: "rail_images", icon: ImageIcon },
+  batch_ocr: { titleKey: "rail_batch_ocr", icon: FolderSync },
 };
 
 export default function ToolInspectorPanel({
@@ -287,7 +288,7 @@ export default function ToolInspectorPanel({
 
   const requirePdfNotice = () => (
     <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] p-4 text-center text-xs text-[var(--text-secondary)]">
-      Abre un archivo PDF para usar esta herramienta directamente.
+      {t("tool_require_pdf")}
     </div>
   );
 
@@ -310,8 +311,7 @@ export default function ToolInspectorPanel({
             {activeDoc?.kind === "pdf" ? (
               <>
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Los PDFs tienen diseño fijo. Conviértelo a un formato editable (.docx, .txt, .md,
-                  .xlsx, .pptx, .html u .odt) para modificarlo directamente en la hoja central.
+                  {t("tool_edit_pdf_desc")}
                 </p>
                 <button
                   type="button"
@@ -319,20 +319,16 @@ export default function ToolInspectorPanel({
                   className="glass-btn glass-btn-primary w-full"
                 >
                   <Sparkles className="h-4 w-4" />
-                  <span>Convertir PDF para editar</span>
+                  <span>{t("convert_before_edit_title")}</span>
                 </button>
               </>
             ) : activeDoc && activeDoc.kind !== "image" ? (
               <div className="rounded-xl border border-[var(--success)]/30 bg-[var(--success-soft)] p-3.5 text-xs text-[var(--text-primary)]">
-                El editor directo ya está activo en la hoja central para{" "}
-                <span className="font-semibold">{activeDoc.name}</span>. Usa{" "}
-                <kbd className="rounded bg-black/20 px-1 py-0.5 font-mono text-[10px]">Ctrl+S</kbd>{" "}
-                para guardar.
+                {t("tool_edit_active_msg", activeDoc.name)}
               </div>
             ) : (
               <p className="text-xs text-[var(--text-secondary)]">
-                Abre cualquier documento editable (.docx, .xlsx, .pptx, .txt, .md, .html, .odt) o un
-                PDF para comenzar a editar.
+                {t("tool_edit_empty_desc")}
               </p>
             )}
           </div>
@@ -345,7 +341,7 @@ export default function ToolInspectorPanel({
             <div className="flex items-center justify-between rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                 <Zap className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Motor activo
+                {t("tool_ocr_engine")}
               </span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
@@ -360,7 +356,7 @@ export default function ToolInspectorPanel({
 
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Modo de reconocimiento
+                {t("tool_ocr_rec_mode")}
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {(["flash", "precise"] as const).map((m) => (
@@ -370,7 +366,7 @@ export default function ToolInspectorPanel({
                     onClick={() => setOcrMode(m)}
                     className={`glass-btn text-xs ${ocrMode === m ? "glass-btn-active" : ""}`}
                   >
-                    {m === "flash" ? "Flash (Rápido)" : "Preciso"}
+                    {m === "flash" ? t("tool_ocr_flash_fast") : t("Precise")}
                   </button>
                 ))}
               </div>
@@ -378,17 +374,17 @@ export default function ToolInspectorPanel({
 
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Idioma / perfil (PP-OCRv5)
+                {t("settings_ocr_profile")}
               </label>
               <select
                 value={ocrLang}
                 onChange={(e) => setOcrLang(e.target.value as OcrLang)}
                 className="glass-select h-8 py-0 text-xs"
               >
-                <option value="latin">Latino (32 idiomas: ES, EN, PT…)</option>
-                <option value="auto">Auto multilingüe (Latino → CJK)</option>
-                <option value="multi">CJK + Latino (Chino, Japonés)</option>
-                <option value="cyrillic">Cirílico (Ruso, Ucraniano…)</option>
+                <option value="latin">{t("ocr_lang_latin")}</option>
+                <option value="auto">{t("ocr_lang_auto")}</option>
+                <option value="multi">{t("ocr_lang_multi")}</option>
+                <option value="cyrillic">{t("ocr_lang_cyrillic")}</option>
               </select>
             </div>
 
@@ -403,22 +399,31 @@ export default function ToolInspectorPanel({
                   setOcrRawBackup(null);
                   onToast(
                     "success",
-                    `OCR completado (${res.pages} págs. en ${(res.duration_ms / 1000).toFixed(1)}s · ${res.profile || res.backend}).`
+                    t(
+                      "tool_ocr_done_toast",
+                      res.pages,
+                      (res.duration_ms / 1000).toFixed(1),
+                      res.profile || res.backend
+                    )
                   );
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
-              <span>Ejecutar OCR</span>
+              <span>{t("tool_ocr_run")}</span>
             </button>
 
             {ocrResult && (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                   <span>
-                    {ocrResult.pages} págs. · {ocrResult.profile || ocrResult.backend} ·{" "}
-                    {(ocrResult.duration_ms / 1000).toFixed(1)}s
+                    {t(
+                      "tool_ocr_summary",
+                      ocrResult.pages,
+                      ocrResult.profile || ocrResult.backend,
+                      (ocrResult.duration_ms / 1000).toFixed(1)
+                    )}
                   </span>
                 </div>
                 <textarea
@@ -449,7 +454,7 @@ export default function ToolInspectorPanel({
                           if (aiRes.reply?.trim()) {
                             if (ocrRawBackup === null) setOcrRawBackup(ocrResult.text);
                             setOcrResult({ ...ocrResult, text: aiRes.reply.trim() });
-                            onToast("success", "Texto OCR pulido con IA.");
+                            onToast("success", t("tool_ocr_ai_done"));
                           }
                         } catch (err) {
                           onToast("error", formatErrorMessage(err));
@@ -464,7 +469,7 @@ export default function ToolInspectorPanel({
                       ) : (
                         <Sparkles className="h-3.5 w-3.5" />
                       )}
-                      <span>Mejorar con IA</span>
+                      <span>{t("tool_ocr_ai_polish")}</span>
                     </button>
                     {ocrRawBackup !== null && (
                       <button
@@ -475,7 +480,7 @@ export default function ToolInspectorPanel({
                         }}
                         className="glass-btn text-xs"
                       >
-                        Original
+                        {t("tool_ocr_original")}
                       </button>
                     )}
                   </div>
@@ -485,12 +490,12 @@ export default function ToolInspectorPanel({
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(ocrResult.text).catch(() => {});
-                      onToast("info", "Texto copiado al portapapeles.");
+                      onToast("info", t("toast_copied_clipboard"));
                     }}
                     className="glass-btn text-xs"
                   >
                     <Copy className="h-3.5 w-3.5" />
-                    <span>Copiar</span>
+                    <span>{t("common_copy")}</span>
                   </button>
                   <button
                     type="button"
@@ -503,12 +508,12 @@ export default function ToolInspectorPanel({
                         });
                         if (!dest) return;
                         await saveTextFile(dest, ocrResult.text);
-                        onToast("success", `TXT guardado: ${getBaseName(dest)}`);
+                        onToast("success", t("toast_txt_saved", getBaseName(dest)));
                       })
                     }
                     className="glass-btn text-xs"
                   >
-                    <span>Guardar TXT</span>
+                    <span>{t("common_save_txt")}</span>
                   </button>
                 </div>
               </div>
@@ -527,14 +532,14 @@ export default function ToolInspectorPanel({
                     });
                     if (!out) return;
                     const res = await saveSearchablePdf(base, out, ocrMode, settings.gpu_mode, ocrLang);
-                    onToast("success", `PDF buscable creado: ${getBaseName(res)}`);
+                    onToast("success", t("toast_searchable_pdf_created", getBaseName(res)));
                     onOpenDocument(res);
                   })
                 }
                 className="glass-btn w-full text-xs"
               >
                 <FileCheck2 className="h-3.5 w-3.5" />
-                <span>Guardar PDF buscable</span>
+                <span>{t("common_save_searchable_pdf")}</span>
               </button>
             )}
           </div>
@@ -557,13 +562,13 @@ export default function ToolInspectorPanel({
               className="glass-btn w-full text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Agregar archivos PDF</span>
+              <span>{t("tool_merge_add")}</span>
             </button>
 
             <div className="flex flex-col gap-1.5">
               {mergeList.length === 0 && (
                 <div className="rounded-xl border border-dashed border-[var(--glass-border-strong)] p-4 text-center text-xs text-[var(--text-muted)]">
-                  Agrega al menos dos PDFs para fusionar.
+                  {t("tool_merge_empty")}
                 </div>
               )}
               {mergeList.map((p, idx) => (
@@ -620,14 +625,14 @@ export default function ToolInspectorPanel({
                   });
                   if (!out) return;
                   const res = await mergePdfs(mergeList, out);
-                  onToast("success", `PDFs fusionados: ${getBaseName(res)}`);
+                  onToast("success", t("tool_merge_done", getBaseName(res)));
                   onOpenDocument(res);
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
-              <span>Fusionar ({mergeList.length})</span>
+              <span>{t("tool_merge_btn", mergeList.length)}</span>
             </button>
           </div>
         );
@@ -644,14 +649,14 @@ export default function ToolInspectorPanel({
                   onClick={() => setSplitMode(m)}
                   className={`glass-btn text-xs ${splitMode === m ? "glass-btn-active" : ""}`}
                 >
-                  {m === "all" ? "Todas las páginas" : "Por rangos"}
+                  {m === "all" ? t("tool_split_all") : t("tool_split_ranges")}
                 </button>
               ))}
             </div>
 
             {splitMode === "ranges" && (
               <div className="space-y-1">
-                <label className="text-[11px] text-[var(--text-muted)]">Rangos (ej. 1-3, 5, 7-9)</label>
+                <label className="text-[11px] text-[var(--text-muted)]">{t("tool_split_ranges_label")}</label>
                 <input
                   type="text"
                   value={splitRanges}
@@ -663,7 +668,7 @@ export default function ToolInspectorPanel({
             )}
 
             <div className="space-y-1">
-              <label className="text-[11px] text-[var(--text-muted)]">Carpeta de salida</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("tool_output_folder")}</label>
               <div className="flex gap-1.5">
                 <input
                   type="text"
@@ -695,13 +700,13 @@ export default function ToolInspectorPanel({
                     splitMode,
                     splitMode === "ranges" ? splitRanges : undefined
                   );
-                  onToast("success", `PDF dividido en ${files.length} archivos.`);
+                  onToast("success", t("tool_split_done", files.length));
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scissors className="h-4 w-4" />}
-              <span>Dividir PDF</span>
+              <span>{t("tool_split_panel")}</span>
             </button>
           </div>
         );
@@ -711,7 +716,7 @@ export default function ToolInspectorPanel({
           <div className="flex flex-col gap-3">
             {!activePdfPath && requirePdfNotice()}
             <div className="space-y-1.5">
-              <label className="text-[11px] text-[var(--text-muted)]">Ángulo de rotación</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("tool_rotate_angle")}</label>
               <div className="grid grid-cols-4 gap-1.5">
                 {[90, 180, 270, -90].map((a) => (
                   <button
@@ -727,13 +732,13 @@ export default function ToolInspectorPanel({
             </div>
             <div className="space-y-1">
               <label className="text-[11px] text-[var(--text-muted)]">
-                Páginas (opcional, vacío = todas)
+                {t("tool_rotate_pages")}
               </label>
               <input
                 type="text"
                 value={rotatePages}
                 onChange={(e) => setRotatePages(e.target.value)}
-                placeholder="ej. 1, 3-5"
+                placeholder={t("tool_rotate_pages_ph")}
                 className="glass-input"
               />
             </div>
@@ -750,14 +755,14 @@ export default function ToolInspectorPanel({
                     rotateAngle,
                     rotatePages.trim() || undefined
                   );
-                  onToast("success", `PDF rotado: ${getBaseName(res)}`);
+                  onToast("success", t("tool_rotate_done", getBaseName(res)));
                   onOpenDocument(res);
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
-              <span>Aplicar rotación</span>
+              <span>{t("tool_rotate_apply")}</span>
             </button>
           </div>
         );
@@ -769,7 +774,7 @@ export default function ToolInspectorPanel({
             {activePdfPath && (
               <>
                 <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                  <span>{orgPages.length} páginas en orden</span>
+                  <span>{t("tool_org_count", orgPages.length)}</span>
                   <button
                     type="button"
                     onClick={() =>
@@ -782,7 +787,7 @@ export default function ToolInspectorPanel({
                     }
                     className="text-[11px] text-[var(--accent)] hover:underline"
                   >
-                    Restablecer
+                    {t("img_reset")}
                   </button>
                 </div>
 
@@ -793,7 +798,7 @@ export default function ToolInspectorPanel({
                       className="flex items-center gap-1.5 rounded-lg border border-[var(--glass-border)] bg-[var(--glass-surface)] px-2.5 py-1.5 text-xs"
                     >
                       <span className="flex-1 font-medium">
-                        Página {p.orig}
+                        {t("pdf_page_n", p.orig)}
                         {p.rot !== 0 && (
                           <span className="ml-1.5 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)]">
                             {p.rot}°
@@ -809,9 +814,9 @@ export default function ToolInspectorPanel({
                             )
                           )
                         }
-                        data-tip="Rotar 90°"
+                        data-tip={t("tool_org_rotate_tip")}
                         data-tip-side="left"
-                        aria-label="Rotar 90°"
+                        aria-label={t("tool_org_rotate_tip")}
                         className="rounded p-1 hover:bg-[var(--glass-hover)]"
                       >
                         <RotateCw className="h-3 w-3" />
@@ -865,14 +870,14 @@ export default function ToolInspectorPanel({
                         if (p.rot !== 0) rotations[String(idx + 1)] = p.rot;
                       });
                       const res = await organizePdf(activePdfPath, out, order, rotations);
-                      onToast("success", `PDF organizado: ${getBaseName(res)}`);
+                      onToast("success", t("tool_org_done", getBaseName(res)));
                       onOpenDocument(res);
                     })
                   }
                   className="glass-btn glass-btn-primary w-full"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
-                  <span>Guardar organización</span>
+                  <span>{t("tool_org_save")}</span>
                 </button>
               </>
             )}
@@ -891,16 +896,16 @@ export default function ToolInspectorPanel({
                   onClick={() => setCropUnit(u)}
                   className={`glass-btn text-xs ${cropUnit === u ? "glass-btn-active" : ""}`}
                 >
-                  {u === "pt" ? "Puntos (pt)" : "Porcentaje (%)"}
+                  {u === "pt" ? t("tool_crop_pt") : t("tool_crop_pct")}
                 </button>
               ))}
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               {[
-                { label: "Izquierda", val: cropLeft, set: setCropLeft },
-                { label: "Derecha", val: cropRight, set: setCropRight },
-                { label: "Superior", val: cropTop, set: setCropTop },
-                { label: "Inferior", val: cropBottom, set: setCropBottom },
+                { label: t("tool_crop_left"), val: cropLeft, set: setCropLeft },
+                { label: t("tool_crop_right"), val: cropRight, set: setCropRight },
+                { label: t("tool_crop_top"), val: cropTop, set: setCropTop },
+                { label: t("tool_crop_bottom"), val: cropBottom, set: setCropBottom },
               ].map((f) => (
                 <div key={f.label} className="space-y-1">
                   <label className="text-[11px] text-[var(--text-muted)]">
@@ -932,14 +937,14 @@ export default function ToolInspectorPanel({
                     cropBottom,
                     cropUnit
                   );
-                  onToast("success", `PDF recortado: ${getBaseName(res)}`);
+                  onToast("success", t("tool_crop_done", getBaseName(res)));
                   onOpenDocument(res);
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crop className="h-4 w-4" />}
-              <span>Aplicar recorte</span>
+              <span>{t("img_apply_crop")}</span>
             </button>
           </div>
         );
@@ -949,7 +954,7 @@ export default function ToolInspectorPanel({
           <div className="flex flex-col gap-3">
             {!activePdfPath && requirePdfNotice()}
             <div className="space-y-1">
-              <label className="text-[11px] text-[var(--text-muted)]">Texto</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("tool_wm_text")}</label>
               <input
                 type="text"
                 value={wmText}
@@ -959,7 +964,7 @@ export default function ToolInspectorPanel({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="text-[11px] text-[var(--text-muted)]">Ángulo (°)</label>
+                <label className="text-[11px] text-[var(--text-muted)]">{t("tool_wm_angle")}</label>
                 <input
                   type="number"
                   value={wmAngle}
@@ -968,7 +973,7 @@ export default function ToolInspectorPanel({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] text-[var(--text-muted)]">Tamaño (pt)</label>
+                <label className="text-[11px] text-[var(--text-muted)]">{t("tool_wm_size")}</label>
                 <input
                   type="number"
                   min={8}
@@ -981,7 +986,7 @@ export default function ToolInspectorPanel({
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] text-[var(--text-muted)]">
-                <span>Opacidad</span>
+                <span>{t("tool_wm_opacity")}</span>
                 <span>{Math.round(wmOpacity * 100)}%</span>
               </div>
               <input
@@ -1009,14 +1014,14 @@ export default function ToolInspectorPanel({
                     wmOpacity,
                     wmFontSize
                   );
-                  onToast("success", `Marca de agua agregada: ${getBaseName(res)}`);
+                  onToast("success", t("tool_wm_done", getBaseName(res)));
                   onOpenDocument(res);
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Droplets className="h-4 w-4" />}
-              <span>Aplicar marca de agua</span>
+              <span>{t("tool_wm_apply")}</span>
             </button>
           </div>
         );
@@ -1030,7 +1035,7 @@ export default function ToolInspectorPanel({
               onClick={async () => {
                 const picked = await openDialog({
                   multiple: false,
-                  filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp"] }],
+                  filters: [{ name: t("dialog_filter_images"), extensions: ["png", "jpg", "jpeg", "webp"] }],
                 });
                 if (typeof picked === "string") setSigImagePath(picked);
               }}
@@ -1038,12 +1043,12 @@ export default function ToolInspectorPanel({
             >
               <ImageIcon className="h-3.5 w-3.5" />
               <span className="truncate">
-                {sigImagePath ? getBaseName(sigImagePath) : "Seleccionar imagen de firma"}
+                {sigImagePath ? getBaseName(sigImagePath) : t("tool_sign_pick_img")}
               </span>
             </button>
 
             <div className="space-y-1">
-              <label className="text-[11px] text-[var(--text-muted)]">Página</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("pdf_page_label")}</label>
               <input
                 type="number"
                 min={1}
@@ -1055,9 +1060,9 @@ export default function ToolInspectorPanel({
             </div>
 
             {[
-              { label: "Posición X", val: sigX, set: setSigX },
-              { label: "Posición Y", val: sigY, set: setSigY },
-              { label: "Ancho", val: sigW, set: setSigW },
+              { label: t("tool_sign_x"), val: sigX, set: setSigX },
+              { label: t("tool_sign_y"), val: sigY, set: setSigY },
+              { label: t("tool_sign_w"), val: sigW, set: setSigW },
             ].map((s) => (
               <div key={s.label} className="space-y-1">
                 <div className="flex justify-between text-[11px] text-[var(--text-muted)]">
@@ -1086,7 +1091,7 @@ export default function ToolInspectorPanel({
                   transform: "translate(-50%, -50%)",
                 }}
               >
-                FIRMA
+                {t("tool_sign_badge")}
               </div>
             </div>
 
@@ -1106,14 +1111,14 @@ export default function ToolInspectorPanel({
                     sigY,
                     sigW
                   );
-                  onToast("success", `PDF firmado: ${getBaseName(res)}`);
+                  onToast("success", t("tool_sign_done", getBaseName(res)));
                   onOpenDocument(res);
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <PenTool className="h-4 w-4" />}
-              <span>Estampar firma</span>
+              <span>{t("tool_sign_apply")}</span>
             </button>
           </div>
         );
@@ -1123,22 +1128,22 @@ export default function ToolInspectorPanel({
           <div className="flex flex-col gap-3">
             {!activePdfPath && requirePdfNotice()}
             <div className="space-y-1">
-              <label className="text-[11px] text-[var(--text-muted)]">Posición</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("tool_pn_position")}</label>
               <select
                 value={pnPosition}
                 onChange={(e) => setPnPosition(e.target.value)}
                 className="glass-select"
               >
-                <option value="bottom-center">Inferior centro</option>
-                <option value="bottom-left">Inferior izquierda</option>
-                <option value="bottom-right">Inferior derecha</option>
-                <option value="top-center">Superior centro</option>
-                <option value="top-left">Superior izquierda</option>
-                <option value="top-right">Superior derecha</option>
+                <option value="bottom-center">{t("pos_bottom_center")}</option>
+                <option value="bottom-left">{t("pos_bottom_left")}</option>
+                <option value="bottom-right">{t("pos_bottom_right")}</option>
+                <option value="top-center">{t("pos_top_center")}</option>
+                <option value="top-left">{t("pos_top_left")}</option>
+                <option value="top-right">{t("pos_top_right")}</option>
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-[11px] text-[var(--text-muted)]">Formato</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("tool_pn_format")}</label>
               <input
                 type="text"
                 value={pnFormat}
@@ -1147,7 +1152,7 @@ export default function ToolInspectorPanel({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[11px] text-[var(--text-muted)]">Número inicial</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("tool_pn_start")}</label>
               <input
                 type="number"
                 min={1}
@@ -1170,14 +1175,14 @@ export default function ToolInspectorPanel({
                     pnFormat,
                     pnStart
                   );
-                  onToast("success", `Números agregados: ${getBaseName(res)}`);
+                  onToast("success", t("tool_pn_done", getBaseName(res)));
                   onOpenDocument(res);
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hash className="h-4 w-4" />}
-              <span>Agregar números</span>
+              <span>{t("tool_pn_apply")}</span>
             </button>
           </div>
         );
@@ -1193,7 +1198,7 @@ export default function ToolInspectorPanel({
                 className={`glass-btn text-xs ${secTab === "protect" ? "glass-btn-active" : ""}`}
               >
                 <Lock className="h-3.5 w-3.5" />
-                <span>Proteger</span>
+                <span>{t("tool_sec_protect")}</span>
               </button>
               <button
                 type="button"
@@ -1201,7 +1206,7 @@ export default function ToolInspectorPanel({
                 className={`glass-btn text-xs ${secTab === "unlock" ? "glass-btn-active" : ""}`}
               >
                 <Unlock className="h-3.5 w-3.5" />
-                <span>Desbloquear</span>
+                <span>{t("tool_sec_unlock")}</span>
               </button>
             </div>
 
@@ -1211,14 +1216,14 @@ export default function ToolInspectorPanel({
                   type="password"
                   value={userPass}
                   onChange={(e) => setUserPass(e.target.value)}
-                  placeholder="Contraseña de apertura"
+                  placeholder={t("tool_sec_user_pw")}
                   className="glass-input"
                 />
                 <input
                   type="password"
                   value={ownerPass}
                   onChange={(e) => setOwnerPass(e.target.value)}
-                  placeholder="Contraseña propietario (opcional)"
+                  placeholder={t("tool_sec_owner_pw")}
                   className="glass-input"
                 />
                 <button
@@ -1234,13 +1239,13 @@ export default function ToolInspectorPanel({
                         userPass,
                         ownerPass || undefined
                       );
-                      onToast("success", `PDF protegido: ${getBaseName(res)}`);
+                      onToast("success", t("tool_sec_protect_done", getBaseName(res)));
                     })
                   }
                   className="glass-btn glass-btn-primary w-full"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-                  <span>Proteger PDF</span>
+                  <span>{t("tool_sec_protect_btn")}</span>
                 </button>
               </>
             ) : (
@@ -1249,7 +1254,7 @@ export default function ToolInspectorPanel({
                   type="password"
                   value={unlockPass}
                   onChange={(e) => setUnlockPass(e.target.value)}
-                  placeholder="Contraseña actual del PDF"
+                  placeholder={t("tool_sec_current_pw")}
                   className="glass-input"
                 />
                 <button
@@ -1260,14 +1265,14 @@ export default function ToolInspectorPanel({
                       const out = await pickSavePdf("_desbloqueado");
                       if (!out) return;
                       const res = await unlockPdf(activePdfPath, out, unlockPass);
-                      onToast("success", `PDF desbloqueado: ${getBaseName(res)}`);
+                      onToast("success", t("tool_sec_unlock_done", getBaseName(res)));
                       onOpenDocument(res);
                     })
                   }
                   className="glass-btn glass-btn-primary w-full"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Unlock className="h-4 w-4" />}
-                  <span>Desbloquear PDF</span>
+                  <span>{t("Unlock PDF")}</span>
                 </button>
               </>
             )}
@@ -1280,9 +1285,9 @@ export default function ToolInspectorPanel({
             {!activePdfPath && requirePdfNotice()}
             <div className="grid grid-cols-3 gap-1.5">
               {[
-                { label: "Alta", q: 45, dpi: 96 },
-                { label: "Media", q: 72, dpi: 150 },
-                { label: "Suave", q: 88, dpi: 220 },
+                { label: t("tool_comp_high"), q: 45, dpi: 96 },
+                { label: t("tool_comp_med"), q: 72, dpi: 150 },
+                { label: t("tool_comp_soft"), q: 88, dpi: 220 },
               ].map((p) => (
                 <button
                   key={p.label}
@@ -1302,7 +1307,7 @@ export default function ToolInspectorPanel({
 
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] text-[var(--text-muted)]">
-                <span>Calidad JPEG</span>
+                <span>{t("tool_comp_quality")}</span>
                 <span>{compQuality}%</span>
               </div>
               <input
@@ -1316,7 +1321,7 @@ export default function ToolInspectorPanel({
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] text-[var(--text-muted)]">DPI máximo</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("tool_comp_max_dpi")}</label>
               <select
                 value={compMaxDpi}
                 onChange={(e) => setCompMaxDpi(Number(e.target.value))}
@@ -1339,34 +1344,35 @@ export default function ToolInspectorPanel({
                   if (!out) return;
                   const res = await compressPdf(activePdfPath, out, compQuality, compMaxDpi);
                   setCompResult(res);
-                  onToast("success", `PDF comprimido: ${getBaseName(res.output_path)}`);
+                  onToast("success", t("tool_comp_done", getBaseName(res.output_path)));
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Minimize2 className="h-4 w-4" />}
-              <span>Comprimir PDF</span>
+              <span>{t("welcome_qa_compress")}</span>
             </button>
 
             {compResult && (
               <div className="rounded-xl border border-[var(--success)]/30 bg-[var(--success-soft)] p-3 text-xs">
                 <div className="font-semibold text-[var(--text-primary)]">
-                  Resultado de compresión
+                  {t("tool_comp_result")}
                 </div>
                 <div className="mt-1 flex justify-between text-[var(--text-secondary)]">
-                  <span>Original: {formatBytes(compResult.original_bytes)}</span>
-                  <span>Final: {formatBytes(compResult.compressed_bytes)}</span>
+                  <span>{t("tool_comp_original", formatBytes(compResult.original_bytes))}</span>
+                  <span>{t("tool_comp_final", formatBytes(compResult.compressed_bytes))}</span>
                 </div>
                 {compResult.original_bytes > 0 && (
                   <div className="mt-1 font-semibold text-[var(--success)]">
-                    Ahorro:{" "}
-                    {Math.max(
-                      0,
-                      Math.round(
-                        (1 - compResult.compressed_bytes / compResult.original_bytes) * 100
+                    {t(
+                      "tool_comp_saved",
+                      Math.max(
+                        0,
+                        Math.round(
+                          (1 - compResult.compressed_bytes / compResult.original_bytes) * 100
+                        )
                       )
                     )}
-                    %
                   </div>
                 )}
               </div>
@@ -1379,25 +1385,25 @@ export default function ToolInspectorPanel({
           <div className="flex flex-col gap-3">
             {!activePdfPath && requirePdfNotice()}
             <div className="space-y-1">
-              <label className="text-[11px] text-[var(--text-muted)]">Texto a censurar</label>
+              <label className="text-[11px] text-[var(--text-muted)]">{t("tool_redact_label")}</label>
               <input
                 type="text"
                 value={redactQuery}
                 onChange={(e) => setRedactQuery(e.target.value)}
-                placeholder="Palabra o frase sensible…"
+                placeholder={t("tool_redact_ph")}
                 className="glass-input"
               />
             </div>
             <div className="space-y-1">
               <label className="text-[11px] text-[var(--text-muted)]">
-                Página (opcional, vacío = todas)
+                {t("tool_redact_page_opt")}
               </label>
               <input
                 type="number"
                 min={1}
                 value={redactPage}
                 onChange={(e) => setRedactPage(e.target.value)}
-                placeholder="Todas"
+                placeholder={t("tool_redact_all")}
                 className="glass-input"
               />
             </div>
@@ -1415,14 +1421,14 @@ export default function ToolInspectorPanel({
                     redactQuery,
                     Number.isFinite(p) ? p : undefined
                   );
-                  onToast("success", `${res.redactions} censuras aplicadas.`);
+                  onToast("success", t("tool_redact_done", res.redactions));
                   onOpenDocument(res.output_path);
                 })
               }
               className="glass-btn glass-btn-danger w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <EyeOff className="h-4 w-4" />}
-              <span>Censurar permanentemente</span>
+              <span>{t("tool_redact_btn")}</span>
             </button>
           </div>
         );
@@ -1432,8 +1438,7 @@ export default function ToolInspectorPanel({
           <div className="flex flex-col gap-3">
             {!activePdfPath && requirePdfNotice()}
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Convierte anotaciones, sellos y formularios en contenido fijo del PDF para evitar
-              modificaciones accidentales.
+              {t("tool_flatten_desc")}
             </p>
             <button
               type="button"
@@ -1443,14 +1448,14 @@ export default function ToolInspectorPanel({
                   const out = await pickSavePdf("_aplanado");
                   if (!out) return;
                   const res = await flattenPdf(activePdfPath, out);
-                  onToast("success", `PDF aplanado: ${getBaseName(res)}`);
+                  onToast("success", t("tool_flatten_done", getBaseName(res)));
                   onOpenDocument(res);
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Stamp className="h-4 w-4" />}
-              <span>Aplanar PDF</span>
+              <span>{t("tool_flatten_panel")}</span>
             </button>
           </div>
         );
@@ -1461,35 +1466,35 @@ export default function ToolInspectorPanel({
             {!activePdfPath && requirePdfNotice()}
             {metaInfo && (
               <div className="rounded-lg bg-[var(--glass-hover)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
-                {metaInfo.page_count} páginas · {formatBytes(metaInfo.file_size)}
+                {t("tool_meta_summary", metaInfo.page_count, formatBytes(metaInfo.file_size))}
               </div>
             )}
             <input
               type="text"
               value={metaTitle}
               onChange={(e) => setMetaTitle(e.target.value)}
-              placeholder="Título"
+              placeholder={t("tool_meta_title_ph")}
               className="glass-input"
             />
             <input
               type="text"
               value={metaAuthor}
               onChange={(e) => setMetaAuthor(e.target.value)}
-              placeholder="Autor"
+              placeholder={t("tool_meta_author_ph")}
               className="glass-input"
             />
             <input
               type="text"
               value={metaSubject}
               onChange={(e) => setMetaSubject(e.target.value)}
-              placeholder="Asunto"
+              placeholder={t("tool_meta_subject_ph")}
               className="glass-input"
             />
             <input
               type="text"
               value={metaKeywords}
               onChange={(e) => setMetaKeywords(e.target.value)}
-              placeholder="Palabras clave"
+              placeholder={t("tool_meta_keywords_ph")}
               className="glass-input"
             />
             <button
@@ -1505,13 +1510,13 @@ export default function ToolInspectorPanel({
                     subject: metaSubject,
                     keywords: metaKeywords,
                   });
-                  onToast("success", `Metadatos guardados: ${getBaseName(res)}`);
+                  onToast("success", t("tool_meta_done", getBaseName(res)));
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Tag className="h-4 w-4" />}
-              <span>Guardar metadatos</span>
+              <span>{t("tool_meta_save")}</span>
             </button>
           </div>
         );
@@ -1538,7 +1543,7 @@ export default function ToolInspectorPanel({
                 >
                   <FolderOpen className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
-                    {slot.val ? getBaseName(slot.val) : `Elegir ${slot.label}`}
+                    {slot.val ? getBaseName(slot.val) : t("tool_compare_pick", slot.label)}
                   </span>
                 </button>
               </div>
@@ -1556,14 +1561,14 @@ export default function ToolInspectorPanel({
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitCompare className="h-4 w-4" />}
-              <span>Comparar PDFs</span>
+              <span>{t("welcome_qa_compare")}</span>
             </button>
 
             {compareResult && (
               <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] p-3 text-xs">
                 <div className="flex justify-between text-[var(--text-muted)]">
-                  <span>A: {compareResult.pages_a} págs.</span>
-                  <span>B: {compareResult.pages_b} págs.</span>
+                  <span>{t("tool_compare_pages_a", compareResult.pages_a)}</span>
+                  <span>{t("tool_compare_pages_b", compareResult.pages_b)}</span>
                 </div>
                 <p className="mt-2 leading-relaxed text-[var(--text-primary)]">
                   {compareResult.summary}
@@ -1575,7 +1580,7 @@ export default function ToolInspectorPanel({
                         key={p}
                         className="rounded bg-[var(--warning-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--warning)]"
                       >
-                        Pág. {p}
+                        {t("tool_compare_page_short", p)}
                       </span>
                     ))}
                   </div>
@@ -1590,8 +1595,7 @@ export default function ToolInspectorPanel({
           <div className="flex flex-col gap-3">
             {!activePdfPath && requirePdfNotice()}
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Reconstruye la tabla de referencias cruzadas y estructura de un PDF dañado o mal
-              formado.
+              {t("tool_repair_desc")}
             </p>
             <button
               type="button"
@@ -1601,14 +1605,14 @@ export default function ToolInspectorPanel({
                   const out = await pickSavePdf("_reparado");
                   if (!out) return;
                   const res = await repairPdf(activePdfPath, out);
-                  onToast("success", `PDF reparado: ${getBaseName(res)}`);
+                  onToast("success", t("tool_repair_done", getBaseName(res)));
                   onOpenDocument(res);
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wrench className="h-4 w-4" />}
-              <span>Reparar PDF</span>
+              <span>{t("tool_repair_panel")}</span>
             </button>
           </div>
         );
@@ -1619,7 +1623,7 @@ export default function ToolInspectorPanel({
             {/* PDF -> Editable */}
             <div className="space-y-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] p-3">
               <div className="text-xs font-semibold text-[var(--text-primary)]">
-                PDF → Formato editable
+                {t("tool_conv_pdf_to_edit")}
               </div>
               <select
                 value={convertTarget}
@@ -1629,7 +1633,7 @@ export default function ToolInspectorPanel({
                 <option value="docx">Word (.docx)</option>
                 <option value="xlsx">Excel (.xlsx)</option>
                 <option value="pptx">PowerPoint (.pptx)</option>
-                <option value="txt">Texto (.txt)</option>
+                <option value="txt">{t("fmt_txt")} (.txt)</option>
                 <option value="md">Markdown (.md)</option>
                 <option value="html">HTML (.html)</option>
                 <option value="odt">OpenDocument (.odt)</option>
@@ -1640,14 +1644,14 @@ export default function ToolInspectorPanel({
                 onClick={() =>
                   runAction(async () => {
                     const out = await convertPdfForEdit(activePdfPath, convertTarget);
-                    onToast("success", `Convertido: ${getBaseName(out)}`);
+                    onToast("success", t("tool_conv_done", getBaseName(out)));
                     onOpenDocument(out);
                   })
                 }
                 className="glass-btn glass-btn-primary w-full text-xs"
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowLeftRight className="h-3.5 w-3.5" />}
-                <span>Convertir y abrir</span>
+                <span>{t("tool_conv_and_open")}</span>
               </button>
             </div>
 
@@ -1663,7 +1667,7 @@ export default function ToolInspectorPanel({
                     multiple: false,
                     filters: [
                       {
-                        name: "Documentos",
+                        name: t("dialog_filter_docs"),
                         extensions: ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "odt", "html", "htm"],
                       },
                     ],
@@ -1674,7 +1678,7 @@ export default function ToolInspectorPanel({
               >
                 <FolderOpen className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">
-                  {officeInput ? getBaseName(officeInput) : "Elegir archivo Office/HTML"}
+                  {officeInput ? getBaseName(officeInput) : t("tool_conv_pick_office")}
                 </span>
               </button>
               <button
@@ -1691,13 +1695,13 @@ export default function ToolInspectorPanel({
                     const res = isHtml
                       ? await htmlToPdf(officeInput, out)
                       : await officeToPdf(officeInput, out);
-                    onToast("success", `PDF generado: ${getBaseName(res)}`);
+                    onToast("success", t("toast_pdf_generated", getBaseName(res)));
                     onOpenDocument(res);
                   })
                 }
                 className="glass-btn w-full text-xs"
               >
-                Convertir a PDF
+                {t("tool_conv_to_pdf")}
               </button>
             </div>
 
@@ -1711,12 +1715,12 @@ export default function ToolInspectorPanel({
                     const out = await pickSavePdf("_pdfa");
                     if (!out) return;
                     const res = await pdfToPdfa(activePdfPath, out);
-                    onToast("success", `PDF/A generado: ${getBaseName(res)}`);
+                    onToast("success", t("tool_conv_pdfa_done", getBaseName(res)));
                   })
                 }
                 className="glass-btn w-full text-xs"
               >
-                Convertir activo a PDF/A (Archivo)
+                {t("tool_conv_to_pdfa")}
               </button>
             )}
           </div>
@@ -1731,14 +1735,14 @@ export default function ToolInspectorPanel({
                 onClick={() => setImgTab("to_pdf")}
                 className={`glass-btn text-xs ${imgTab === "to_pdf" ? "glass-btn-active" : ""}`}
               >
-                Imágenes → PDF
+                {t("tool_img_to_pdf")}
               </button>
               <button
                 type="button"
                 onClick={() => setImgTab("from_pdf")}
                 className={`glass-btn text-xs ${imgTab === "from_pdf" ? "glass-btn-active" : ""}`}
               >
-                PDF → Imágenes
+                {t("tool_pdf_to_img")}
               </button>
             </div>
 
@@ -1749,7 +1753,7 @@ export default function ToolInspectorPanel({
                   onClick={async () => {
                     const picked = await openDialog({
                       multiple: true,
-                      filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg", "webp", "bmp"] }],
+                      filters: [{ name: t("dialog_filter_images"), extensions: ["png", "jpg", "jpeg", "webp", "bmp"] }],
                     });
                     if (!picked) return;
                     const list = Array.isArray(picked) ? picked : [picked];
@@ -1758,7 +1762,7 @@ export default function ToolInspectorPanel({
                   className="glass-btn w-full text-xs"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>Agregar imágenes ({imgList.length})</span>
+                  <span>{t("tool_img_add", imgList.length)}</span>
                 </button>
                 {imgList.length > 0 && (
                   <div className="glass-scrollbar max-h-40 space-y-1 overflow-y-auto">
@@ -1790,13 +1794,13 @@ export default function ToolInspectorPanel({
                       });
                       if (!out) return;
                       const res = await imagesToPdf(imgList, out);
-                      onToast("success", `PDF creado: ${getBaseName(res)}`);
+                      onToast("success", t("tool_img_pdf_created", getBaseName(res)));
                       onOpenDocument(res);
                     })
                   }
                   className="glass-btn glass-btn-primary w-full"
                 >
-                  Crear PDF
+                  {t("tool_img_create_pdf")}
                 </button>
               </>
             ) : (
@@ -1831,12 +1835,12 @@ export default function ToolInspectorPanel({
                       const dir = await openDialog({ directory: true });
                       if (typeof dir !== "string") return;
                       const files = await pdfToImages(activePdfPath, dir, pdfImgFormat, pdfImgDpi);
-                      onToast("success", `${files.length} imágenes exportadas.`);
+                      onToast("success", t("tool_img_exported", files.length));
                     })
                   }
                   className="glass-btn glass-btn-primary w-full"
                 >
-                  Exportar páginas
+                  {t("tool_img_export_pages")}
                 </button>
               </>
             )}
@@ -1847,7 +1851,7 @@ export default function ToolInspectorPanel({
         return (
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] px-3 py-2 text-xs">
-              <span className="text-[var(--text-secondary)]">Backend OCR</span>
+              <span className="text-[var(--text-secondary)]">{t("tool_batch_backend")}</span>
               <span className="font-semibold uppercase text-[var(--accent)]">{activeBackend}</span>
             </div>
 
@@ -1860,7 +1864,7 @@ export default function ToolInspectorPanel({
               className="glass-btn w-full justify-start text-xs"
             >
               <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{batchInDir || "Carpeta de entrada"}</span>
+              <span className="truncate">{batchInDir || t("tool_batch_in_folder")}</span>
             </button>
 
             <button
@@ -1872,7 +1876,7 @@ export default function ToolInspectorPanel({
               className="glass-btn w-full justify-start text-xs"
             >
               <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{batchOutDir || "Carpeta de salida"}</span>
+              <span className="truncate">{batchOutDir || t("tool_output_folder")}</span>
             </button>
 
             <div className="grid grid-cols-2 gap-2">
@@ -1883,7 +1887,7 @@ export default function ToolInspectorPanel({
                   onClick={() => setOcrMode(m)}
                   className={`glass-btn text-xs ${ocrMode === m ? "glass-btn-active" : ""}`}
                 >
-                  {m === "flash" ? "Flash" : "Preciso"}
+                  {m === "flash" ? t("Flash") : t("Precise")}
                 </button>
               ))}
             </div>
@@ -1901,18 +1905,18 @@ export default function ToolInspectorPanel({
                     ocrLang
                   );
                   setBatchResult(files);
-                  onToast("success", `OCR por lotes completado (${files.length} archivos).`);
+                  onToast("success", t("tool_batch_done", files.length));
                 })
               }
               className="glass-btn glass-btn-primary w-full"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderSync className="h-4 w-4" />}
-              <span>Procesar carpeta</span>
+              <span>{t("welcome_process_folder")}</span>
             </button>
 
             {batchResult && (
               <div className="rounded-xl border border-[var(--success)]/30 bg-[var(--success-soft)] p-3 text-xs text-[var(--text-primary)]">
-                {batchResult.length} archivos procesados correctamente.
+                {t("tool_batch_result", batchResult.length)}
               </div>
             )}
           </div>
@@ -1930,15 +1934,15 @@ export default function ToolInspectorPanel({
         <div className="flex min-w-0 items-center gap-2">
           <HeaderIcon className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">
-            {meta.title}
+            {t(meta.titleKey)}
           </h3>
         </div>
         <button
           type="button"
           onClick={onClose}
-          data-tip="Cerrar panel"
+          data-tip={t("tool_close_panel")}
           data-tip-side="left"
-          aria-label="Cerrar panel"
+          aria-label={t("tool_close_panel")}
           className="glass-icon-btn h-7 w-7 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
           <X className="h-4 w-4" />

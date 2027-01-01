@@ -15,7 +15,7 @@ import AiTutorialModal from "./components/AiTutorialModal";
 import AiChatPanel, { type AiChatSession, type UiAiMessage } from "./components/AiChatPanel";
 import ToastContainer from "./components/ToastContainer";
 import GlassTooltipLayer from "./components/GlassTooltipLayer";
-import { setLanguage } from "./i18n";
+import { setLanguage, t, useLanguage } from "./i18n";
 import {
   DEFAULT_SETTINGS,
   aiChatTurn,
@@ -63,7 +63,7 @@ function makeAiProviderLabel(provider: AppSettings["ai_provider"]): string {
     case "anthropic":
       return "Claude";
     default:
-      return "IA Local";
+      return t("ai_provider_local");
   }
 }
 
@@ -76,6 +76,8 @@ function makeTabId(): string {
 }
 
 export default function App() {
+  // Subscribe globally so language changes re-render the entire UI immediately
+  useLanguage();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [hardwareInfo, setHardwareInfo] = useState<HardwareInfo | null>(null);
 
@@ -328,10 +330,7 @@ export default function App() {
 
       if (mode === "new-tab" || mode === "split") {
         if (currentTabs.length >= MAX_TABS) {
-          pushToast(
-            "info",
-            `Máximo ${MAX_TABS} pestañas abiertas. Cierra una para abrir otra.`
-          );
+          pushToast("info", t("toast_max_tabs_open", MAX_TABS));
           return;
         }
         const newTab: WorkspaceTab = {
@@ -457,7 +456,7 @@ export default function App() {
       multiple: true,
       filters: [
         {
-          name: "Documentos soportados",
+          name: t("dialog_filter_supported"),
           extensions: [...ALL_SUPPORTED_EXTENSIONS],
         },
         { name: "PDF", extensions: ["pdf"] },
@@ -465,9 +464,9 @@ export default function App() {
           name: "Office",
           extensions: ["docx", "doc", "odt", "xlsx", "xls", "csv", "pptx", "ppt"],
         },
-        { name: "Texto y web", extensions: ["txt", "md", "html", "htm", "rtf"] },
+        { name: t("dialog_filter_text_web"), extensions: ["txt", "md", "html", "htm", "rtf"] },
         {
-          name: "Imágenes",
+          name: t("dialog_filter_images"),
           extensions: ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif"],
         },
       ],
@@ -484,7 +483,7 @@ export default function App() {
         if (mode === "new-tab" && list.length > 1) {
           const room = MAX_TABS - tabsRef.current.length;
           if (room <= 0) {
-            pushToast("info", `Máximo ${MAX_TABS} pestañas abiertas.`);
+            pushToast("info", t("toast_max_tabs", MAX_TABS));
             return;
           }
           list.slice(0, room).forEach((p) => openDocumentPath(p, "new-tab"));
@@ -598,10 +597,7 @@ export default function App() {
               const mode: OpenDocMode = tabsRef.current.length > 0 ? "new-tab" : "replace";
               openDocumentPath(payload.paths[0], mode);
               if (payload.paths.length > 1) {
-                pushToast(
-                  "info",
-                  `Se abrió ${payload.paths[0]}. Arrastra más en Fusionar PDF para combinarlos.`
-                );
+                pushToast("info", t("toast_opened_multi_hint", payload.paths[0]));
               }
             }
           }
@@ -631,7 +627,7 @@ export default function App() {
           return;
         }
         if (activeDoc && activeDoc.kind !== "image") {
-          pushToast("info", "El editor directo ya está activo en la hoja central.");
+          pushToast("info", t("toast_editor_already_active"));
           setInspectorOpen(false);
           setActiveTool(null);
           return;
@@ -664,7 +660,7 @@ export default function App() {
   const handleAiNewSession = useCallback(() => {
     const fresh: AiChatSession = {
       id: makeSessionId(),
-      title: "Nueva conversación",
+      title: t("ai_new_conversation"),
       updatedAt: Date.now(),
       messages: [],
     };
@@ -804,7 +800,7 @@ export default function App() {
         }
         if (res.did_save_doc) {
           currentEditorRef?.markSaved();
-          pushToast("success", "IA guardó el documento.");
+          pushToast("success", t("toast_ai_saved"));
         }
         if (res.open_file_path) {
           openDocumentPath(res.open_file_path, "new-tab");
@@ -851,14 +847,14 @@ export default function App() {
     async (next: AppSettings, activated: boolean) => {
       await persistSettings(next);
       if (activated) {
-        pushToast("success", "Asistente de IA activado. Haz clic en el ciervo para usarlo.");
+        pushToast("success", t("toast_ai_activated"));
         if (!next.ai_tutorial_seen) {
           setAiTutorialOpen(true);
         }
       } else {
         setAiHomeOpen(false);
         setAiDrawerOpen(false);
-        pushToast("info", "API Key eliminada. Asistente de IA desactivado.");
+        pushToast("info", t("toast_ai_deactivated"));
       }
     },
     [persistSettings, pushToast]
@@ -1077,7 +1073,7 @@ export default function App() {
                   role="separator"
                   aria-orientation="vertical"
                   onMouseDown={handleStartSplitDrag}
-                  title="Arrastra para redimensionar ambos documentos"
+                  title={t("split_resize_tooltip")}
                   style={{ order: 1 }}
                   className="group relative z-20 flex w-[6px] shrink-0 cursor-col-resize items-center justify-center bg-[var(--glass-border)] transition-colors hover:bg-[var(--accent)]/60"
                 >
@@ -1094,14 +1090,14 @@ export default function App() {
               onClick={() => setAiDrawerOpen(true)}
               data-tip={
                 aiOffline
-                  ? "Asistente IA — Sin conexión a internet"
-                  : "Abrir mini-chat IA"
+                  ? t("offline_ai_assistant_tooltip")
+                  : t("ai_open_drawer_tooltip")
               }
               data-tip-side="right"
               aria-label={
                 aiOffline
-                  ? "Asistente IA — Sin conexión a internet"
-                  : "Abrir mini-chat IA"
+                  ? t("offline_ai_assistant_tooltip")
+                  : t("ai_open_drawer_tooltip")
               }
               className={`ai-stag-btn glass-elevated absolute bottom-4 left-4 z-30 flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl border shadow-[var(--shadow-glass)] ${
                 aiOffline ? "border-amber-500/55" : "border-emerald-500/45"
@@ -1115,17 +1111,17 @@ export default function App() {
               />
               {aiOffline ? (
                 <span
-                  className="absolute -right-1 -top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm ring-2 ring-[var(--glass-elevated)]"
-                  title="Sin conexión a internet"
+                  className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm ring-2 ring-[var(--glass-elevated)]"
+                  title={t("offline_tooltip_short")}
                 >
-                  <WifiOff className="h-2.5 w-2.5" />
+                  <WifiOff className="h-3 w-3" />
                 </span>
               ) : (
                 <span
                   className="absolute -right-1 -top-1 rounded-full px-1 py-0.5 text-[8.5px] font-bold leading-none text-white shadow-sm"
                   style={{ background: "#10b981" }}
                 >
-                  IA
+                  {t("ai_badge_short")}
                 </span>
               )}
             </button>
@@ -1170,7 +1166,7 @@ export default function App() {
           onClose={() => setConvertModalOpen(false)}
           onConverted={(convertedPath) => {
             setConvertModalOpen(false);
-            pushToast("success", "Documento convertido. Abriendo editor…");
+            pushToast("success", t("toast_doc_converted"));
             openDocumentPath(convertedPath, "new-tab");
           }}
           onError={(msg) => pushToast("error", msg)}
@@ -1185,7 +1181,7 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         onSave={async (next) => {
           await persistSettings(next);
-          pushToast("success", "Preferencias guardadas.");
+          pushToast("success", t("toast_settings_saved"));
         }}
         onAiActivationChange={handleAiActivationChange}
         onOpenAiTutorial={() => setAiTutorialOpen(true)}

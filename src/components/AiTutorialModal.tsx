@@ -1,4 +1,5 @@
 import { Clock, FileEdit, Sparkles, X } from "lucide-react";
+import { t } from "../i18n";
 
 interface AiTutorialModalProps {
   open: boolean;
@@ -35,10 +36,10 @@ export default function AiTutorialModal({
             </div>
             <div>
               <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                Asistente de IA activado
+                {t("ai_tut_title")}
               </h2>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Guía rápida para usar el botón del ciervo en RAlvah
+                {t("ai_tut_subtitle")}
               </p>
             </div>
           </div>
@@ -58,13 +59,10 @@ export default function AiTutorialModal({
             </div>
             <div>
               <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                1. En Inicio → Haz clic en el logo del ciervo
+                {t("ai_tut_step1_title")}
               </h3>
               <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-                El inicio se transformará en un chat limpio estilo búsqueda. El ciervo se moverá a la{" "}
-                <strong>esquina superior derecha</strong>; púlsalo de nuevo para volver. El icono de{" "}
-                <Clock className="inline h-3 w-3 align-text-bottom text-[var(--accent)]" />{" "}
-                <strong>Historial</strong> se queda siempre arriba a la izquierda.
+                {t("ai_tut_step1_desc")}
               </p>
             </div>
           </div>
@@ -75,11 +73,10 @@ export default function AiTutorialModal({
             </div>
             <div>
               <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                2. Con documento abierto → Esquina inferior izquierda
+                {t("ai_tut_step2_title")}
               </h3>
               <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-                Cuando abres un PDF, Word, Excel o PowerPoint, el botón del ciervo se ubica{" "}
-                <strong>abajo a la izquierda</strong> para abrir un mini-chat lateral con todo tu historial de conversaciones.
+                {t("ai_tut_step2_desc")}
               </p>
             </div>
           </div>
@@ -90,12 +87,10 @@ export default function AiTutorialModal({
             </div>
             <div>
               <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                3. Edición directa y herramientas PDF
+                {t("ai_tut_step3_title")}
               </h3>
               <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-                Puedes pedirle añadir o quitar palabras y letras, insertar recuadros, tablas o imágenes,
-                convertir un PDF a editable, o ejecutar OCR, fusión, rotación y compresión.
-                Si borras tu API Key en Configuración, todo se desactiva al instante.
+                {t("ai_tut_step3_desc")}
               </p>
             </div>
           </div>
@@ -108,7 +103,7 @@ export default function AiTutorialModal({
             className="glass-btn px-5 text-xs font-semibold text-white"
             style={{ background: "#10b981", borderColor: "#059669" }}
           >
-            ¡Entendido!
+            {t("ai_tut_got_it")}
           </button>
         </div>
       </div>

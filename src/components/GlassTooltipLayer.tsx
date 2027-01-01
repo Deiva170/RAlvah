@@ -94,8 +94,8 @@ export default function GlassTooltipLayer() {
         if (activeElRef.current !== el || !el.isConnected) return;
         const rect = el.getBoundingClientRect();
         pendingRectRef.current = { rect, side, text };
-        const estW = Math.min(260, text.length * 7 + 22);
-        const estH = 28;
+        const estW = Math.min(320, text.length * 6.8 + 22);
+        const estH = 30;
         const { x, y } = computeCoords(rect, side, estW, estH);
         setTip({ text, side, x, y });
       }, SHOW_DELAY_MS);

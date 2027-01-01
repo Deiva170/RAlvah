@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { AiToolEvent } from "../lib/api";
+import { t } from "../i18n";
 
 export interface UiAiMessage {
   id: string;
@@ -48,16 +49,16 @@ interface AiChatPanelProps {
   onCloseDrawer?: () => void;
 }
 
-const FULL_CHIPS = [
-  "Resume qué herramientas incluye RAlvah",
-  "Explícame cómo convertir un PDF para editarlo",
-  "¿Cómo puedo usar OCR en una carpeta completa?",
+const FULL_CHIP_KEYS = [
+  "ai_chip_full_1",
+  "ai_chip_full_2",
+  "ai_chip_full_3",
 ];
 
-const DRAWER_CHIPS = [
-  "Corrige erratas del texto actual",
-  "Inserta un recuadro con un resumen",
-  "Añade una tabla con los puntos clave",
+const DRAWER_CHIP_KEYS = [
+  "ai_chip_drawer_1",
+  "ai_chip_drawer_2",
+  "ai_chip_drawer_3",
 ];
 
 function renderInlineMarkdown(text: string) {
@@ -129,7 +130,7 @@ export default function AiChatPanel({
   const logoSrc = theme === "dark" ? "/assets/logo_dark.png" : "/assets/logo_light.png";
 
   const messages = activeSession?.messages ?? [];
-  const chips = mode === "full" ? FULL_CHIPS : DRAWER_CHIPS;
+  const chips = (mode === "full" ? FULL_CHIP_KEYS : DRAWER_CHIP_KEYS).map((k) => t(k));
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -160,22 +161,25 @@ export default function AiChatPanel({
         style={{ borderRadius: 0 }}
       >
         {/* Header */}
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--glass-border)] px-3">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--glass-border)] px-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <img src={logoSrc} alt="RAlvah IA" className="h-6 w-6 shrink-0 object-contain" draggable={false} />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-[var(--text-primary)]">RAlvah IA</span>
-                <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400">
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--text-primary)]">
+                  RAlvah {t("ai_badge_short")}
+                </span>
+                <span className="max-w-[84px] truncate rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400">
                   {providerLabel}
                 </span>
                 {aiOffline && (
                   <span
-                    title="Sin conexión a internet"
-                    className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-400"
+                    data-tip={t("offline_ai_tooltip")}
+                    data-tip-side="bottom"
+                    aria-label={t("offline_tooltip_short")}
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-500/45 bg-amber-500/15 text-amber-400"
                   >
-                    <WifiOff className="h-2.5 w-2.5" />
-                    Sin internet
+                    <WifiOff className="h-3 w-3" />
                   </span>
                 )}
               </div>
@@ -188,11 +192,11 @@ export default function AiChatPanel({
             </div>
           </div>
 
-          <div className="flex items-center gap-0.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => setHistoryOpen((v) => !v)}
-              data-tip="Historial de chats"
+              data-tip={t("ai_history_tooltip")}
               data-tip-side="bottom"
               className={`glass-icon-btn h-7 w-7 ${historyOpen ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}
             >
@@ -201,7 +205,7 @@ export default function AiChatPanel({
             <button
               type="button"
               onClick={onNewSession}
-              data-tip="Nuevo chat"
+              data-tip={t("ai_new_chat")}
               data-tip-side="bottom"
               className="glass-icon-btn h-7 w-7 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
@@ -210,7 +214,7 @@ export default function AiChatPanel({
             <button
               type="button"
               onClick={onOpenTutorial}
-              data-tip="Guía de uso IA"
+              data-tip={t("ai_guide_tooltip")}
               data-tip-side="bottom"
               className="glass-icon-btn h-7 w-7 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
@@ -220,7 +224,7 @@ export default function AiChatPanel({
               <button
                 type="button"
                 onClick={onCloseDrawer}
-                data-tip="Ocultar mini-chat"
+                data-tip={t("ai_hide_drawer")}
                 data-tip-side="bottom"
                 className="glass-icon-btn h-7 w-7 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
@@ -234,11 +238,11 @@ export default function AiChatPanel({
         {historyOpen && (
           <div className="glass-scrollbar max-h-56 shrink-0 space-y-1 overflow-y-auto border-b border-[var(--glass-border)] bg-[var(--glass-surface)] p-2">
             <div className="px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Conversaciones ({sessions.length})
+              {t("ai_conversations_count", sessions.length)}
             </div>
             {sessions.length === 0 ? (
               <p className="px-2 py-3 text-center text-[11px] text-[var(--text-muted)]">
-                Sin chats guardados todavía.
+                {t("ai_no_saved_chats")}
               </p>
             ) : (
               sessions.map((s) => (
@@ -280,10 +284,10 @@ export default function AiChatPanel({
               </div>
               <div>
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  Edita o pregunta sobre tu documento
+                  {t("ai_drawer_empty_title")}
                 </p>
                 <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                  Puedo añadir o quitar texto, recuadros, tablas, imágenes o ejecutar herramientas PDF.
+                  {t("ai_drawer_empty_desc")}
                 </p>
               </div>
               <div className="flex w-full flex-col gap-1.5 pt-1">
@@ -292,7 +296,7 @@ export default function AiChatPanel({
                     key={c}
                     type="button"
                     onClick={() => onSend(c)}
-                    className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] px-3 py-2 text-left text-[11.5px] text-[var(--text-secondary)] transition-all hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                    className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] px-3 py-2 text-start text-[11.5px] text-[var(--text-secondary)] transition-all hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
                   >
                     {c}
                   </button>
@@ -341,7 +345,7 @@ export default function AiChatPanel({
           {sending && (
             <div className="flex items-center gap-2 px-1 text-xs text-[var(--text-muted)]">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
-              <span>Procesando con {modelName}…</span>
+              <span>{t("ai_processing_with", modelName)}</span>
             </div>
           )}
           <div ref={bottomRef} />
@@ -350,9 +354,9 @@ export default function AiChatPanel({
         {/* Input */}
         <div className="shrink-0 border-t border-[var(--glass-border)] p-2.5">
           {aiOffline && (
-            <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] leading-snug text-amber-300">
-              <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span>Sin conexión a internet — el asistente IA requiere red (las herramientas locales siguen disponibles).</span>
+            <div className="mb-2 flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] leading-snug text-amber-300">
+              <WifiOff className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <span className="min-w-0 break-words">{t("offline_ai_banner")}</span>
             </div>
           )}
           <div className="flex items-end gap-2 rounded-2xl border border-[var(--glass-border-strong)] bg-[var(--glass-elevated)] px-3 py-2 focus-within:border-[var(--accent)]">
@@ -367,7 +371,7 @@ export default function AiChatPanel({
                   submit();
                 }
               }}
-              placeholder="Pide lo que necesites o pregunta lo que sea"
+              placeholder={t("ai_input_placeholder")}
               className="max-h-32 flex-1 resize-none bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
             />
             <button
@@ -397,48 +401,49 @@ export default function AiChatPanel({
       />
 
       {/* Top compact session pill bar (keeps top-left Clock & top-right Stag completely clear!) */}
-      <div className="relative z-10 flex h-14 w-full max-w-[820px] shrink-0 items-center justify-center gap-2 px-16">
-        <span className="glass-pill inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
-          <Sparkles className="h-3 w-3 text-emerald-400" />
+      <div className="relative z-10 flex min-h-14 w-full max-w-[820px] shrink-0 flex-wrap items-center justify-center gap-2 px-16 py-2">
+        <span className="glass-pill inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-medium text-[var(--text-secondary)]">
+          <Sparkles className="h-3 w-3 shrink-0 text-emerald-400" />
           <span>{providerLabel}</span>
           <span className="text-[var(--text-muted)]">·</span>
-          <span className="font-mono text-[10.5px] text-[var(--text-primary)]">{modelName}</span>
+          <span className="max-w-[160px] truncate font-mono text-[10.5px] text-[var(--text-primary)]">{modelName}</span>
         </span>
         {aiOffline && (
           <span
-            title="Sin conexión a internet"
-            className="inline-flex items-center gap-1 rounded-full border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-400 backdrop-blur-md"
+            data-tip={t("offline_ai_tooltip")}
+            data-tip-side="bottom"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-400 backdrop-blur-md"
           >
-            <WifiOff className="h-3 w-3" />
-            <span>Sin internet</span>
+            <WifiOff className="h-3 w-3 shrink-0" />
+            <span>{t("offline_pill")}</span>
           </span>
         )}
         <button
           type="button"
           onClick={() => setHistoryOpen((v) => !v)}
-          data-tip="Conversaciones IA"
+          data-tip={t("ai_history_tooltip")}
           data-tip-side="bottom"
-          className="glass-pill inline-flex cursor-pointer items-center gap-1 text-[11px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          className="glass-pill inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-[11px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
         >
-          <History className="h-3 w-3" />
-          <span>Chats ({sessions.length})</span>
+          <History className="h-3 w-3 shrink-0" />
+          <span>{t("ai_chats_count", sessions.length)}</span>
         </button>
         <button
           type="button"
           onClick={onNewSession}
-          data-tip="Nuevo chat"
+          data-tip={t("ai_new_chat")}
           data-tip-side="bottom"
-          className="glass-pill inline-flex cursor-pointer items-center gap-1 text-[11px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          className="glass-pill inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-[11px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
         >
-          <Plus className="h-3 w-3" />
-          <span>Nuevo</span>
+          <Plus className="h-3 w-3 shrink-0" />
+          <span>{t("ai_new_btn")}</span>
         </button>
         <button
           type="button"
           onClick={onOpenTutorial}
-          data-tip="Guía de uso IA"
+          data-tip={t("ai_guide_tooltip")}
           data-tip-side="bottom"
-          className="glass-pill inline-flex cursor-pointer items-center text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          className="glass-pill inline-flex shrink-0 cursor-pointer items-center text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
         >
           <HelpCircle className="h-3.5 w-3.5" />
         </button>
@@ -450,7 +455,7 @@ export default function AiChatPanel({
           <div className="glass-scrollbar max-h-64 space-y-1 overflow-y-auto">
             {sessions.length === 0 ? (
               <p className="py-4 text-center text-xs text-[var(--text-muted)]">
-                Aún no tienes conversaciones guardadas.
+                {t("ai_no_saved_chats")}
               </p>
             ) : (
               sessions.map((s) => (
@@ -489,11 +494,10 @@ export default function AiChatPanel({
         {messages.length === 0 ? (
           <div className="my-auto flex w-full max-w-[680px] flex-col items-center gap-5 py-10 text-center">
             <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
-              ¿En qué te ayudo hoy?
+              {t("ai_full_empty_title")}
             </h1>
             <p className="max-w-md text-sm text-[var(--text-secondary)]">
-              Pregúntame o pídeme trabajar con tus documentos PDF, Word, Excel, PowerPoint u OCR.
-              Pulsa el ciervo arriba a la derecha para volver al inicio.
+              {t("ai_full_empty_desc")}
             </p>
             <div className="flex flex-wrap justify-center gap-2.5 pt-2">
               {chips.map((c) => (
@@ -550,7 +554,7 @@ export default function AiChatPanel({
             {sending && (
               <div className="flex items-center gap-2.5 px-2 text-sm text-[var(--text-muted)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
-                <span>Pensando con {modelName}…</span>
+                <span>{t("ai_thinking_with", modelName)}</span>
               </div>
             )}
             <div ref={bottomRef} />
@@ -563,7 +567,7 @@ export default function AiChatPanel({
         {aiOffline && (
           <div className="mb-2.5 flex items-center justify-center gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs text-amber-300 backdrop-blur-md">
             <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>Sin conexión a internet — el asistente IA requiere red (las herramientas locales siguen disponibles).</span>
+            <span className="min-w-0 break-words leading-snug">{t("offline_ai_banner")}</span>
           </div>
         )}
         <div
@@ -580,7 +584,7 @@ export default function AiChatPanel({
                 submit();
               }
             }}
-            placeholder="Pide lo que necesites o pregunta lo que sea"
+            placeholder={t("ai_input_placeholder")}
             className="max-h-36 flex-1 resize-none bg-transparent py-1 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
           />
           <button

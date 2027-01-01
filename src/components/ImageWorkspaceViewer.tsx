@@ -41,6 +41,7 @@ import {
   getBaseName,
   replaceExtension,
 } from "../lib/types";
+import { t } from "../i18n";
 
 interface CropRect {
   x: number; // normalized 0..1 relative to transformed (rotated+flipped) canvas
@@ -171,7 +172,7 @@ export default function ImageWorkspaceViewer({
         };
         el.onerror = () => {
           if (cancelled) return;
-          setErrorMsg("No se pudo decodificar la vista previa de la imagen.");
+          setErrorMsg(t("img_decode_error"));
           setLoading(false);
         };
         el.src = payload.data_url;
@@ -310,7 +311,7 @@ export default function ImageWorkspaceViewer({
     }
     const dataUrl = exportCanvasDataUrl();
     if (!dataUrl) {
-      throw new Error("No se pudo exportar la imagen editada.");
+      throw new Error(t("img_export_error"));
     }
     const tempPath = await writeTempImageDataUrl(dataUrl);
     return { path: tempPath, isTemp: true };
@@ -324,7 +325,7 @@ export default function ImageWorkspaceViewer({
       setSaving(true);
       try {
         const saved = await saveImageDataUrl(target, dataUrl);
-        onToast("success", `Imagen guardada: ${getBaseName(saved)}`);
+        onToast("success", t("img_saved_toast", getBaseName(saved)));
         if (saved === path) {
           // Reload fresh image baseline so dirty resets cleanly
           const el = new Image();
@@ -341,7 +342,7 @@ export default function ImageWorkspaceViewer({
         }
         onSavedPath?.(saved);
       } catch (err) {
-        onToast("error", `Error al guardar imagen: ${formatErrorMessage(err)}`);
+        onToast("error", t("img_save_error", formatErrorMessage(err)));
       } finally {
         setSaving(false);
       }
@@ -385,10 +386,10 @@ export default function ImageWorkspaceViewer({
       setOcrResult(res);
       onToast(
         "success",
-        `OCR completado en ${(res.duration_ms / 1000).toFixed(1)}s (${res.profile || res.backend}).`
+        t("img_ocr_done_toast", (res.duration_ms / 1000).toFixed(1), res.profile || res.backend)
       );
     } catch (err) {
-      onToast("error", `Error en OCR: ${formatErrorMessage(err)}`);
+      onToast("error", t("img_ocr_error", formatErrorMessage(err)));
     } finally {
       setOcrBusy(false);
     }
@@ -404,10 +405,10 @@ export default function ImageWorkspaceViewer({
     try {
       const work = await getWorkingImagePathForBackend();
       const savedPdf = await saveSearchablePdf(work.path, out, ocrMode, gpuMode, ocrLang);
-      onToast("success", `PDF buscable creado: ${getBaseName(savedPdf)}`);
+      onToast("success", t("toast_searchable_pdf_created", getBaseName(savedPdf)));
       onOpenNewTab?.(savedPdf);
     } catch (err) {
-      onToast("error", `Error al crear PDF buscable: ${formatErrorMessage(err)}`);
+      onToast("error", t("toast_searchable_pdf_error", formatErrorMessage(err)));
     } finally {
       setOcrBusy(false);
     }
@@ -423,10 +424,10 @@ export default function ImageWorkspaceViewer({
     try {
       const work = await getWorkingImagePathForBackend();
       const savedPdf = await imagesToPdf([work.path], out);
-      onToast("success", `PDF generado: ${getBaseName(savedPdf)}`);
+      onToast("success", t("toast_pdf_generated", getBaseName(savedPdf)));
       onOpenNewTab?.(savedPdf);
     } catch (err) {
-      onToast("error", `Error al convertir a PDF: ${formatErrorMessage(err)}`);
+      onToast("error", t("toast_pdf_convert_error", formatErrorMessage(err)));
     } finally {
       setExportingPdf(false);
     }
@@ -468,7 +469,7 @@ export default function ImageWorkspaceViewer({
 
   const applyDraftCrop = () => {
     if (!draftCrop || draftCrop.w < 0.03 || draftCrop.h < 0.03) {
-      onToast("info", "Arrastra sobre la imagen para marcar un área de recorte.");
+      onToast("info", t("img_crop_drag_hint"));
       return;
     }
     setEdits((prev) => ({ ...prev, crop: draftCrop }));
@@ -485,7 +486,7 @@ export default function ImageWorkspaceViewer({
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--editor-canvas-bg)] text-[var(--text-secondary)]">
         <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
-        <p className="text-sm font-medium">Cargando imagen…</p>
+        <p className="text-sm font-medium">{t("img_loading")}</p>
       </div>
     );
   }
@@ -496,7 +497,7 @@ export default function ImageWorkspaceViewer({
         <div className="glass-elevated flex max-w-md flex-col items-center gap-3 rounded-2xl p-6 text-center">
           <AlertTriangle className="h-10 w-10 text-[var(--danger)]" />
           <h3 className="text-base font-semibold text-[var(--text-primary)]">
-            No se pudo abrir la imagen
+            {t("img_open_error_title")}
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{errorMsg}</p>
         </div>
@@ -516,7 +517,7 @@ export default function ImageWorkspaceViewer({
               setFitMode(false);
               setZoom((z) => Math.max(0.1, Number((z - 0.15).toFixed(2))));
             }}
-            data-tip="Alejar"
+            data-tip={t("Zoom out")}
             data-tip-side="bottom"
             className="glass-icon-btn h-7 w-7"
           >
@@ -532,7 +533,7 @@ export default function ImageWorkspaceViewer({
               setFitMode(false);
               setZoom((z) => Math.min(4, Number((z + 0.15).toFixed(2))));
             }}
-            data-tip="Acercar"
+            data-tip={t("Zoom in")}
             data-tip-side="bottom"
             className="glass-icon-btn h-7 w-7"
           >
@@ -544,12 +545,12 @@ export default function ImageWorkspaceViewer({
               setFitMode(true);
               computeFitZoom();
             }}
-            data-tip="Ajustar a la ventana"
+            data-tip={t("img_fit_window")}
             data-tip-side="bottom"
             className={`glass-btn h-7 px-2 text-[11px] ${fitMode ? "glass-btn-active" : "glass-btn-ghost"}`}
           >
             <Maximize2 className="h-3 w-3" />
-            <span className="hidden sm:inline">Ajustar</span>
+            <span className="hidden sm:inline">{t("Fit")}</span>
           </button>
           <button
             type="button"
@@ -557,7 +558,7 @@ export default function ImageWorkspaceViewer({
               setFitMode(false);
               setZoom(1);
             }}
-            data-tip="Tamaño real (100%)"
+            data-tip={t("img_actual_size")}
             data-tip-side="bottom"
             className="glass-btn glass-btn-ghost h-7 px-2 text-[11px] tabular-nums"
           >
@@ -576,7 +577,7 @@ export default function ImageWorkspaceViewer({
                 crop: null,
               }))
             }
-            data-tip="Rotar 90° izquierda"
+            data-tip={t("img_rotate_left")}
             data-tip-side="bottom"
             className="glass-icon-btn h-7 w-7"
           >
@@ -591,7 +592,7 @@ export default function ImageWorkspaceViewer({
                 crop: null,
               }))
             }
-            data-tip="Rotar 90° derecha"
+            data-tip={t("img_rotate_right")}
             data-tip-side="bottom"
             className="glass-icon-btn h-7 w-7"
           >
@@ -600,7 +601,7 @@ export default function ImageWorkspaceViewer({
           <button
             type="button"
             onClick={() => setEdits((p) => ({ ...p, flipH: !p.flipH }))}
-            data-tip="Voltear horizontalmente"
+            data-tip={t("img_flip_h")}
             data-tip-side="bottom"
             className={`glass-icon-btn h-7 w-7 ${edits.flipH ? "glass-btn-active" : ""}`}
           >
@@ -609,7 +610,7 @@ export default function ImageWorkspaceViewer({
           <button
             type="button"
             onClick={() => setEdits((p) => ({ ...p, flipV: !p.flipV }))}
-            data-tip="Voltear verticalmente"
+            data-tip={t("img_flip_v")}
             data-tip-side="bottom"
             className={`glass-icon-btn h-7 w-7 ${edits.flipV ? "glass-btn-active" : ""}`}
           >
@@ -628,24 +629,24 @@ export default function ImageWorkspaceViewer({
                 setCropMode(true);
               }
             }}
-            data-tip="Recortar imagen"
+            data-tip={t("img_crop_tooltip")}
             data-tip-side="bottom"
             className={`glass-btn h-7 px-2 text-[11px] ${cropMode ? "glass-btn-active" : "glass-btn-ghost"}`}
           >
             <Crop className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Recortar</span>
+            <span className="hidden md:inline">{t("rail_crop")}</span>
           </button>
 
           {/* Adjustments toggle */}
           <button
             type="button"
             onClick={() => setShowAdjust((v) => !v)}
-            data-tip="Brillo, contraste y modo documento"
+            data-tip={t("img_adjust_tooltip")}
             data-tip-side="bottom"
             className={`glass-btn h-7 px-2 text-[11px] ${showAdjust ? "glass-btn-active" : "glass-btn-ghost"}`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Ajustes</span>
+            <span className="hidden md:inline">{t("img_adjust")}</span>
           </button>
 
           {dirty && (
@@ -656,11 +657,11 @@ export default function ImageWorkspaceViewer({
                 setCropMode(false);
                 setDraftCrop(null);
               }}
-              data-tip="Deshacer todos los cambios"
+              data-tip={t("img_reset_tooltip")}
               data-tip-side="bottom"
               className="glass-btn glass-btn-ghost h-7 px-2 text-[11px] text-[var(--warning)]"
             >
-              Restablecer
+              {t("img_reset")}
             </button>
           )}
         </div>
@@ -671,40 +672,40 @@ export default function ImageWorkspaceViewer({
             type="button"
             disabled={ocrBusy}
             onClick={handleRunOcr}
-            data-tip="Escanear texto con OCR"
+            data-tip={t("img_scan_ocr_tooltip")}
             data-tip-side="bottom"
             className="glass-btn h-7 px-2.5 text-[11px]"
           >
             {ocrBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ScanText className="h-3.5 w-3.5 text-[var(--accent)]" />}
-            <span>Escanear OCR</span>
+            <span>{t("img_scan_ocr")}</span>
           </button>
           <button
             type="button"
             disabled={exportingPdf}
             onClick={handleExportPdf}
-            data-tip="Convertir imagen a PDF"
+            data-tip={t("img_to_pdf_tooltip")}
             data-tip-side="bottom"
             className="glass-btn h-7 px-2.5 text-[11px]"
           >
             {exportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
-            <span>Pasar a PDF</span>
+            <span>{t("img_to_pdf")}</span>
           </button>
           <button
             type="button"
             disabled={saving || !dirty}
             onClick={() => handleSave()}
-            data-tip="Guardar imagen (Ctrl+S)"
+            data-tip={t("img_save_tooltip")}
             data-tip-side="bottom"
             className="glass-btn glass-btn-primary h-7 px-2.5 text-[11px]"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            <span>Guardar</span>
+            <span>{t("Save")}</span>
           </button>
           <button
             type="button"
             disabled={saving}
             onClick={handleSaveAs}
-            data-tip="Guardar copia como…"
+            data-tip={t("img_save_copy_tooltip")}
             data-tip-side="bottom"
             className="glass-icon-btn h-7 w-7"
           >
@@ -717,7 +718,7 @@ export default function ImageWorkspaceViewer({
       {cropMode && (
         <div className="animate-dropdown-in z-20 flex shrink-0 items-center justify-between gap-3 border-b border-[var(--glass-border)] bg-[var(--accent-soft)] px-4 py-1.5 text-xs">
           <span className="text-[var(--text-primary)]">
-            Arrastra sobre la imagen para definir el área de recorte.
+            {t("img_crop_strip_hint")}
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -726,7 +727,7 @@ export default function ImageWorkspaceViewer({
               className="glass-btn glass-btn-primary h-7 px-2.5 text-[11px]"
             >
               <Check className="h-3.5 w-3.5" />
-              <span>Aplicar recorte</span>
+              <span>{t("img_apply_crop")}</span>
             </button>
             <button
               type="button"
@@ -737,7 +738,7 @@ export default function ImageWorkspaceViewer({
               className="glass-btn h-7 px-2.5 text-[11px]"
             >
               <X className="h-3.5 w-3.5" />
-              <span>Cancelar</span>
+              <span>{t("Cancel")}</span>
             </button>
           </div>
         </div>
@@ -747,7 +748,7 @@ export default function ImageWorkspaceViewer({
       {showAdjust && (
         <div className="animate-dropdown-in z-20 flex shrink-0 flex-wrap items-center gap-4 border-b border-[var(--glass-border)] bg-[var(--glass-elevated)] px-4 py-2.5 text-xs">
           <label className="flex items-center gap-2">
-            <span className="w-12 text-[var(--text-secondary)]">Brillo</span>
+            <span className="w-12 text-[var(--text-secondary)]">{t("img_brightness")}</span>
             <input
               type="range"
               min={50}
@@ -763,7 +764,7 @@ export default function ImageWorkspaceViewer({
             </span>
           </label>
           <label className="flex items-center gap-2">
-            <span className="w-16 text-[var(--text-secondary)]">Contraste</span>
+            <span className="w-16 text-[var(--text-secondary)]">{t("img_contrast")}</span>
             <input
               type="range"
               min={50}
@@ -783,7 +784,7 @@ export default function ImageWorkspaceViewer({
             onClick={() => setEdits((p) => ({ ...p, grayscale: !p.grayscale }))}
             className={`glass-btn h-7 px-2.5 text-[11px] ${edits.grayscale ? "glass-btn-active" : ""}`}
           >
-            Escala de grises
+            {t("img_grayscale")}
           </button>
           <button
             type="button"
@@ -798,7 +799,7 @@ export default function ImageWorkspaceViewer({
             className="glass-btn h-7 px-2.5 text-[11px]"
           >
             <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Modo documento</span>
+            <span>{t("img_doc_mode")}</span>
           </button>
         </div>
       )}
@@ -857,7 +858,7 @@ export default function ImageWorkspaceViewer({
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
                 <ScanText className="h-3.5 w-3.5 text-[var(--accent)]" />
-                <span>Texto OCR</span>
+                <span>{t("img_ocr_text_title")}</span>
               </div>
               <button
                 type="button"
@@ -871,18 +872,18 @@ export default function ImageWorkspaceViewer({
             {ocrBusy ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
                 <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
-                <span>Escaneando imagen…</span>
+                <span>{t("img_ocr_scanning")}</span>
               </div>
             ) : ocrResult ? (
               <div className="flex min-h-0 flex-1 flex-col gap-2.5">
                 <div className="text-[10.5px] text-[var(--text-muted)]">
-                  Perfil: <span className="font-semibold">{ocrResult.profile || ocrResult.backend}</span> ·{" "}
+                  {t("img_ocr_profile_label")}: <span className="font-semibold">{ocrResult.profile || ocrResult.backend}</span> ·{" "}
                   <span className="uppercase">{ocrResult.backend}</span> ·{" "}
                   {(ocrResult.duration_ms / 1000).toFixed(1)}s
                 </div>
                 <textarea
                   readOnly
-                  value={ocrResult.text || "(No se detectó texto)"}
+                  value={ocrResult.text || t("img_ocr_no_text")}
                   className="glass-textarea glass-scrollbar flex-1 resize-none font-mono text-[11.5px] leading-relaxed"
                 />
                 <div className="grid grid-cols-2 gap-1.5">
@@ -890,12 +891,12 @@ export default function ImageWorkspaceViewer({
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(ocrResult.text).catch(() => {});
-                      onToast("info", "Texto copiado.");
+                      onToast("info", t("toast_copied"));
                     }}
                     className="glass-btn h-8 text-[11px]"
                   >
                     <Copy className="h-3.5 w-3.5" />
-                    <span>Copiar</span>
+                    <span>{t("common_copy")}</span>
                   </button>
                   <button
                     type="button"
@@ -906,12 +907,12 @@ export default function ImageWorkspaceViewer({
                       });
                       if (!dest) return;
                       await saveTextFile(dest, ocrResult.text);
-                      onToast("success", `TXT guardado: ${getBaseName(dest)}`);
+                      onToast("success", t("toast_txt_saved", getBaseName(dest)));
                     }}
                     className="glass-btn h-8 text-[11px]"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    <span>Guardar TXT</span>
+                    <span>{t("common_save_txt")}</span>
                   </button>
                 </div>
                 <button
@@ -920,12 +921,12 @@ export default function ImageWorkspaceViewer({
                   className="glass-btn glass-btn-primary h-8 w-full text-[11px]"
                 >
                   <FileDown className="h-3.5 w-3.5" />
-                  <span>Guardar PDF buscable</span>
+                  <span>{t("common_save_searchable_pdf")}</span>
                 </button>
               </div>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-xs text-[var(--text-muted)]">
-                <p>Pulsa &ldquo;Escanear OCR&rdquo; para extraer el texto.</p>
+                <p>{t("img_ocr_empty_hint")}</p>
               </div>
             )}
           </aside>

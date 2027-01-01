@@ -251,7 +251,7 @@ export default function TopBar({
                     {tab.dirty && (
                       <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--warning)]"
-                        title="Sin guardar"
+                        title={t("topbar_unsaved")}
                       />
                     )}
                     <span className="hidden shrink-0 rounded bg-black/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[var(--text-muted)] xl:inline">
@@ -263,9 +263,9 @@ export default function TopBar({
                         e.stopPropagation();
                         onCloseTab(tab.id);
                       }}
-                      data-tip="Cerrar pestaña"
+                      data-tip={t("topbar_close_tab")}
                       data-tip-side="bottom"
-                      aria-label="Cerrar pestaña"
+                      aria-label={t("topbar_close_tab")}
                       className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-[var(--text-muted)] opacity-60 transition-all hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] hover:opacity-100"
                     >
                       <X className="h-3 w-3" />
@@ -294,11 +294,11 @@ export default function TopBar({
               onClick={onToggleSplitView}
               data-tip={
                 splitActive
-                  ? "Salir de vista dividida"
-                  : "Trabajar con 2 documentos a la vez"
+                  ? t("topbar_exit_split")
+                  : t("topbar_split_tooltip")
               }
               data-tip-side="bottom"
-              aria-label="Vista dividida"
+              aria-label={t("topbar_split_label")}
               className={`glass-icon-btn h-7.5 w-7.5 shrink-0 ${
                 splitActive
                   ? "glass-btn-active"
@@ -322,28 +322,28 @@ export default function TopBar({
                 className="glass-btn glass-btn-primary h-7.5 px-3 text-xs"
               >
                 <FolderOpen className="h-3.5 w-3.5" />
-                <span>+ Abrir</span>
+                <span>{t("topbar_open_btn")}</span>
               </button>
 
               {inWorkspace && openMenuOpen && (
-                <div className="glass-elevated animate-dropdown-in absolute right-0 top-[calc(100%+8px)] z-50 w-[272px] rounded-2xl p-1.5">
+                <div className="glass-elevated animate-dropdown-in absolute end-0 top-[calc(100%+8px)] z-50 w-[280px] rounded-2xl p-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setOpenMenuOpen(false);
                       onOpenReplace();
                     }}
-                    className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-[var(--glass-hover)]"
+                    className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2.5 text-start transition-colors hover:bg-[var(--glass-hover)]"
                   >
                     <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
                       <FilePlus2 className="h-3.5 w-3.5" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-[var(--text-primary)]">
-                        Abrir un nuevo documento
+                        {t("topbar_open_replace_title")}
                       </div>
                       <div className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
-                        Reemplaza la pestaña activa actual
+                        {t("topbar_open_replace_desc")}
                       </div>
                     </div>
                   </button>
@@ -356,7 +356,7 @@ export default function TopBar({
                       setOpenMenuOpen(false);
                       onOpenInNewTab();
                     }}
-                    className="mt-0.5 flex w-full cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-[var(--glass-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                    className="mt-0.5 flex w-full cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2.5 text-start transition-colors hover:bg-[var(--glass-hover)] disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
                       <Layers className="h-3.5 w-3.5" />
@@ -364,16 +364,16 @@ export default function TopBar({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-[var(--text-primary)]">
-                          Abrir documento en una pestaña
+                          {t("topbar_open_tab_title")}
                         </span>
-                        <span className="rounded bg-[var(--glass-hover)] px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums text-[var(--text-muted)]">
+                        <span className="shrink-0 rounded bg-[var(--glass-hover)] px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums text-[var(--text-muted)]">
                           {tabs.length}/{maxTabs}
                         </span>
                       </div>
                       <div className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
                         {canAddTab
-                          ? "Abre al costado sin cerrar el actual"
-                          : "Máximo 4 pestañas abiertas"}
+                          ? t("topbar_open_tab_desc")
+                          : t("topbar_open_tab_max", maxTabs)}
                       </div>
                     </div>
                   </button>
@@ -384,13 +384,13 @@ export default function TopBar({
 
           {aiOffline && (
             <div
-              data-tip="Sin conexión a internet — El asistente IA no tiene acceso a la red"
+              data-tip={t("offline_ai_tooltip")}
               data-tip-side="bottom"
-              aria-label="Sin conexión a internet"
-              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-2.5 text-[11px] font-semibold text-amber-400 backdrop-blur-md"
+              aria-label={t("offline_tooltip_short")}
+              className="inline-flex h-7 max-w-[165px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/45 bg-amber-500/15 px-2.5 text-[11px] font-semibold text-amber-400 backdrop-blur-md"
             >
               <WifiOff className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden sm:inline">Sin internet</span>
+              <span className="hidden truncate sm:inline">{t("offline_pill")}</span>
             </div>
           )}
 
@@ -423,14 +423,14 @@ export default function TopBar({
 
         <span className="h-5 w-px shrink-0 bg-[var(--glass-border-strong)]" />
 
-        {/* Native-feeling frameless glass window controls */}
-        <div className="flex h-full items-stretch">
+        {/* Native-feeling frameless glass window controls (always LTR) */}
+        <div dir="ltr" className="flex h-full items-stretch">
           <button
             type="button"
             onClick={handleMinimize}
-            data-tip="Minimizar"
+            data-tip={t("win_minimize")}
             data-tip-side="bottom"
-            aria-label="Minimizar"
+            aria-label={t("win_minimize")}
             className="inline-flex h-full w-11 shrink-0 items-center justify-center text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--glass-hover)] hover:text-[var(--text-primary)] active:bg-[var(--glass-active)]"
           >
             <WinMinimizeIcon className="h-3.5 w-3.5" />
@@ -438,9 +438,9 @@ export default function TopBar({
           <button
             type="button"
             onClick={handleToggleMaximize}
-            data-tip={isMaximized ? "Restaurar" : "Maximizar"}
+            data-tip={isMaximized ? t("win_restore") : t("win_maximize")}
             data-tip-side="bottom"
-            aria-label={isMaximized ? "Restaurar" : "Maximizar"}
+            aria-label={isMaximized ? t("win_restore") : t("win_maximize")}
             className="inline-flex h-full w-11 shrink-0 items-center justify-center text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--glass-hover)] hover:text-[var(--text-primary)] active:bg-[var(--glass-active)]"
           >
             {isMaximized ? (
@@ -452,9 +452,9 @@ export default function TopBar({
           <button
             type="button"
             onClick={handleClose}
-            data-tip="Cerrar"
+            data-tip={t("win_close")}
             data-tip-side="bottom"
-            aria-label="Cerrar"
+            aria-label={t("win_close")}
             className="inline-flex h-full w-11 shrink-0 items-center justify-center text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[#e81123]/85 hover:text-white active:bg-[#e81123]"
           >
             <WinCloseIcon className="h-3.5 w-3.5" />
