@@ -82,35 +82,24 @@ version = "3.3.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
- "calamine",
- "csv",
  "dirs",
- "fontdb",
  "image",
- "krilla",
- "lopdf",
- "ndarray",
- "ort",
- "pdfium-render",
- "quick-xml 0.37.5",
+ "ralvah-ocr",
+ "ralvah-office",
+ "ralvah-pdf",
  "regex",
  "reqwest 0.12.28",
- "rust_xlsxwriter",
  "serde",
  "serde_json",
- "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-fs",
  "thiserror 2.0.24",
  "tokio",
- "ttf-parser",
  "uuid",
  "walkdir",
  "window-vibrancy 0.9.0",
- "windows 0.58.0",
- "zip 2.6.1",
 ]
 
 [[package]]
@@ -3651,6 +3640,60 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "ralvah-ocr"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f1246dbebf31bff5b489a03dbc134933a91087463a16c27b521ce209b973feb"
+dependencies = [
+ "image",
+ "lopdf",
+ "ndarray",
+ "ort",
+ "pdfium-render",
+ "ralvah-pdf",
+ "serde",
+ "sysinfo",
+ "windows 0.58.0",
+]
+
+[[package]]
+name = "ralvah-office"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "981e29252c1a9989f649e7d2023b2fdc35a8e172d2944d4da70d79e7806ba7b5"
+dependencies = [
+ "base64 0.22.1",
+ "calamine",
+ "csv",
+ "fontdb",
+ "image",
+ "krilla",
+ "quick-xml 0.37.5",
+ "ralvah-pdf",
+ "regex",
+ "rust_xlsxwriter",
+ "serde",
+ "ttf-parser",
+ "uuid",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "ralvah-pdf"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc54c6784b23299fc81497706a01b75828a7e086169036259602d6d58bc2a104"
+dependencies = [
+ "base64 0.22.1",
+ "image",
+ "lopdf",
+ "pdfium-render",
+ "regex",
+ "serde",
+ "uuid",
+]
 
 [[package]]
 name = "rand"

@@ -85,6 +85,21 @@ pub async fn get_hardware_info() -> Result<HardwareInfo, String> {
 }
 
 #[tauri::command]
+pub async fn check_internet_connectivity() -> bool {
+    tokio::task::spawn_blocking(|| {
+        use std::net::{SocketAddr, TcpStream};
+        use std::time::Duration;
+        let timeout = Duration::from_millis(1200);
+        let endpoints: [SocketAddr; 2] = [([1, 1, 1, 1], 443).into(), ([8, 8, 8, 8], 443).into()];
+        endpoints
+            .iter()
+            .any(|addr| TcpStream::connect_timeout(addr, timeout).is_ok())
+    })
+    .await
+    .unwrap_or(false)
+}
+
+#[tauri::command]
 pub async fn load_editable_document(path: String) -> Result<EditableDocument, String> {
     tokio::task::spawn_blocking(move || {
         let doc = office::load_editable_document(&path)?;

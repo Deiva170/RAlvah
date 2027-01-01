@@ -8,6 +8,7 @@ import {
   Home,
   Image as ImageIcon,
   Layers,
+  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -31,6 +32,7 @@ interface TopBarProps {
   primaryTabId: string | null;
   secondaryTabId: string | null;
   maxTabs: number;
+  aiOffline?: boolean;
   onGoHome: () => void;
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
@@ -50,6 +52,7 @@ export default function TopBar({
   primaryTabId,
   secondaryTabId,
   maxTabs,
+  aiOffline = false,
   onGoHome,
   onSelectTab,
   onCloseTab,
@@ -376,6 +379,18 @@ export default function TopBar({
                   </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {aiOffline && (
+            <div
+              data-tip="Sin conexión a internet — El asistente IA no tiene acceso a la red"
+              data-tip-side="bottom"
+              aria-label="Sin conexión a internet"
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-2.5 text-[11px] font-semibold text-amber-400 backdrop-blur-md"
+            >
+              <WifiOff className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Sin internet</span>
             </div>
           )}
 

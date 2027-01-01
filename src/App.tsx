@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { WifiOff } from "lucide-react";
 import TopBar from "./components/TopBar";
 import WelcomeView from "./components/WelcomeView";
 import PdfContinuousViewer from "./components/PdfContinuousViewer";
@@ -18,6 +19,7 @@ import { setLanguage } from "./i18n";
 import {
   DEFAULT_SETTINGS,
   aiChatTurn,
+  checkInternetConnectivity,
   getHardwareInfo,
   getStartupFiles,
   loadSettings,
@@ -111,9 +113,66 @@ export default function App() {
   const pdfPageCount = activeTab?.pdfPageCount ?? 0;
 
   const aiActive = Boolean(settings.ai_enabled && settings.ai_api_key.trim().length > 0);
+  const aiUsesLocalEndpoint = (() => {
+    if (settings.ai_provider !== "custom") return false;
+    const raw = (settings.ai_base_url || "").trim().toLowerCase();
+    return (
+      raw.includes("://localhost") ||
+      raw.includes("://127.0.0.1") ||
+      raw.includes("://0.0.0.0") ||
+      raw.includes("://[::1]")
+    );
+  })();
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
+  const aiOffline = aiActive && !aiUsesLocalEndpoint && !isOnline;
   const aiProviderLabel = makeAiProviderLabel(settings.ai_provider);
   const aiActiveSession =
     aiSessions.find((s) => s.id === activeAiSessionId) ?? aiSessions[0] ?? null;
+
+  useEffect(() => {
+    if (!aiActive || aiUsesLocalEndpoint) {
+      setIsOnline(true);
+      return;
+    }
+    let cancelled = false;
+    const probe = async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        if (!cancelled) setIsOnline(false);
+        return;
+      }
+      const reachable = await checkInternetConnectivity();
+      if (!cancelled) setIsOnline(reachable);
+    };
+    const onOnline = () => {
+      void probe();
+    };
+    const onOffline = () => {
+      if (!cancelled) setIsOnline(false);
+    };
+    const onFocus = () => {
+      void probe();
+    };
+
+    void probe();
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("focus", onFocus);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void probe();
+      }
+    }, 25000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(timer);
+    };
+  }, [aiActive, aiUsesLocalEndpoint]);
 
   useEffect(() => {
     try {
@@ -718,6 +777,7 @@ export default function App() {
           messages: historyForApi,
           doc_context: docContext,
         });
+        setIsOnline(true);
 
         const assistantMsg: UiAiMessage = {
           id: `m_${Date.now()}_a`,
@@ -751,6 +811,21 @@ export default function App() {
         }
       } catch (err) {
         const errMsg = formatErrorMessage(err);
+        if (!aiUsesLocalEndpoint) {
+          const low = errMsg.toLowerCase();
+          if (
+            low.includes("network") ||
+            low.includes("connect") ||
+            low.includes("dns") ||
+            low.includes("timed out") ||
+            low.includes("timeout") ||
+            low.includes("failed to send") ||
+            low.includes("unreachable")
+          ) {
+            setIsOnline(false);
+            void checkInternetConnectivity().then((ok) => setIsOnline(ok));
+          }
+        }
         const assistantMsg: UiAiMessage = {
           id: `m_${Date.now()}_e`,
           role: "assistant",
@@ -769,7 +844,7 @@ export default function App() {
         setAiSending(false);
       }
     },
-    [activeDoc, activeTabId, aiActive, aiActiveSession, aiSending, openDocumentPath, pdfPageCount, pushToast]
+    [activeDoc, activeTabId, aiActive, aiActiveSession, aiSending, aiUsesLocalEndpoint, openDocumentPath, pdfPageCount, pushToast]
   );
 
   const handleAiActivationChange = useCallback(
@@ -820,6 +895,7 @@ export default function App() {
         theme={settings.theme}
         isHome={view === "home"}
         showOpenButton={showOpenButton}
+        aiOffline={aiOffline}
         tabs={tabs}
         activeTabId={activeTabId}
         primaryTabId={primaryTabId}
@@ -841,6 +917,7 @@ export default function App() {
           <AiChatPanel
             mode="drawer"
             theme={settings.theme}
+            aiOffline={aiOffline}
             providerLabel={aiProviderLabel}
             modelName={settings.ai_model || "AI"}
             activeDocName={activeDoc.name}
@@ -864,6 +941,7 @@ export default function App() {
               recentFiles={settings.recent_files}
               isDragOver={isDragOver}
               aiEnabled={aiActive}
+              aiOffline={aiOffline}
               aiHomeOpen={aiHomeOpen}
               aiProviderLabel={aiProviderLabel}
               aiModelName={settings.ai_model || "AI"}
@@ -1014,10 +1092,20 @@ export default function App() {
             <button
               type="button"
               onClick={() => setAiDrawerOpen(true)}
-              data-tip="Abrir mini-chat IA"
+              data-tip={
+                aiOffline
+                  ? "Asistente IA — Sin conexión a internet"
+                  : "Abrir mini-chat IA"
+              }
               data-tip-side="right"
-              aria-label="Abrir mini-chat IA"
-              className="ai-stag-btn glass-elevated absolute bottom-4 left-4 z-30 flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl border border-emerald-500/45 shadow-[var(--shadow-glass)]"
+              aria-label={
+                aiOffline
+                  ? "Asistente IA — Sin conexión a internet"
+                  : "Abrir mini-chat IA"
+              }
+              className={`ai-stag-btn glass-elevated absolute bottom-4 left-4 z-30 flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl border shadow-[var(--shadow-glass)] ${
+                aiOffline ? "border-amber-500/55" : "border-emerald-500/45"
+              }`}
             >
               <img
                 src={settings.theme === "dark" ? "/assets/logo_dark.png" : "/assets/logo_light.png"}
@@ -1025,12 +1113,21 @@ export default function App() {
                 className="h-8 w-8 object-contain"
                 draggable={false}
               />
-              <span
-                className="absolute -right-1 -top-1 rounded-full px-1 py-0.5 text-[8.5px] font-bold leading-none text-white shadow-sm"
-                style={{ background: "#10b981" }}
-              >
-                IA
-              </span>
+              {aiOffline ? (
+                <span
+                  className="absolute -right-1 -top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm ring-2 ring-[var(--glass-elevated)]"
+                  title="Sin conexión a internet"
+                >
+                  <WifiOff className="h-2.5 w-2.5" />
+                </span>
+              ) : (
+                <span
+                  className="absolute -right-1 -top-1 rounded-full px-1 py-0.5 text-[8.5px] font-bold leading-none text-white shadow-sm"
+                  style={{ background: "#10b981" }}
+                >
+                  IA
+                </span>
+              )}
             </button>
           )}
         </section>

@@ -9,6 +9,7 @@ import {
   SendHorizontal,
   Sparkles,
   Trash2,
+  WifiOff,
   X,
   XCircle,
 } from "lucide-react";
@@ -35,6 +36,7 @@ interface AiChatPanelProps {
   providerLabel: string;
   modelName: string;
   activeDocName?: string | null;
+  aiOffline?: boolean;
   sessions: AiChatSession[];
   activeSession: AiChatSession | null;
   sending: boolean;
@@ -109,6 +111,7 @@ export default function AiChatPanel({
   providerLabel,
   modelName,
   activeDocName,
+  aiOffline = false,
   sessions,
   activeSession,
   sending,
@@ -166,6 +169,15 @@ export default function AiChatPanel({
                 <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400">
                   {providerLabel}
                 </span>
+                {aiOffline && (
+                  <span
+                    title="Sin conexión a internet"
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-400"
+                  >
+                    <WifiOff className="h-2.5 w-2.5" />
+                    Sin internet
+                  </span>
+                )}
               </div>
               {activeDocName && (
                 <div className="flex items-center gap-1 truncate text-[10px] text-[var(--text-muted)]">
@@ -337,6 +349,12 @@ export default function AiChatPanel({
 
         {/* Input */}
         <div className="shrink-0 border-t border-[var(--glass-border)] p-2.5">
+          {aiOffline && (
+            <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] leading-snug text-amber-300">
+              <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <span>Sin conexión a internet — el asistente IA requiere red (las herramientas locales siguen disponibles).</span>
+            </div>
+          )}
           <div className="flex items-end gap-2 rounded-2xl border border-[var(--glass-border-strong)] bg-[var(--glass-elevated)] px-3 py-2 focus-within:border-[var(--accent)]">
             <textarea
               ref={textareaRef}
@@ -386,6 +404,15 @@ export default function AiChatPanel({
           <span className="text-[var(--text-muted)]">·</span>
           <span className="font-mono text-[10.5px] text-[var(--text-primary)]">{modelName}</span>
         </span>
+        {aiOffline && (
+          <span
+            title="Sin conexión a internet"
+            className="inline-flex items-center gap-1 rounded-full border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-400 backdrop-blur-md"
+          >
+            <WifiOff className="h-3 w-3" />
+            <span>Sin internet</span>
+          </span>
+        )}
         <button
           type="button"
           onClick={() => setHistoryOpen((v) => !v)}
@@ -533,6 +560,12 @@ export default function AiChatPanel({
 
       {/* Floating Chrome-style Pill Input Bar */}
       <div className="relative z-10 w-full max-w-[780px] shrink-0 px-6 pb-6 pt-2">
+        {aiOffline && (
+          <div className="mb-2.5 flex items-center justify-center gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs text-amber-300 backdrop-blur-md">
+            <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>Sin conexión a internet — el asistente IA requiere red (las herramientas locales siguen disponibles).</span>
+          </div>
+        )}
         <div
           className="glass-elevated flex items-end gap-3 rounded-[28px] px-5 py-3 shadow-[0_14px_38px_rgba(0,0,0,0.28)] focus-within:border-[var(--accent)]"
         >

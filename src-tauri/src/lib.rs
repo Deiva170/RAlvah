@@ -4,12 +4,14 @@ pub mod config;
 pub mod hardware;
 pub mod ocr;
 pub mod office;
-pub mod pdf_layout;
+pub use ralvah_pdf::layout as pdf_layout;
 pub mod pdf_ops;
-pub mod pdf_render;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    pdf_ops::ensure_pdfium_configured();
+    ocr::ensure_models_configured();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -39,6 +41,7 @@ pub fn run() {
             commands::load_settings,
             commands::save_settings,
             commands::get_hardware_info,
+            commands::check_internet_connectivity,
             commands::load_editable_document,
             commands::save_editable_document,
             commands::convert_pdf_for_edit,

@@ -16,6 +16,7 @@ import {
   ScanText,
   Trash2,
   Upload,
+  WifiOff,
   X,
 } from "lucide-react";
 import { t } from "../i18n";
@@ -27,6 +28,7 @@ interface WelcomeViewProps {
   recentFiles: string[];
   isDragOver: boolean;
   aiEnabled: boolean;
+  aiOffline?: boolean;
   aiHomeOpen: boolean;
   aiProviderLabel: string;
   aiModelName: string;
@@ -177,6 +179,7 @@ export default function WelcomeView({
   recentFiles,
   isDragOver,
   aiEnabled,
+  aiOffline = false,
   aiHomeOpen,
   aiProviderLabel,
   aiModelName,
@@ -221,10 +224,12 @@ export default function WelcomeView({
         <button
           type="button"
           onClick={onToggleAiHome}
-          data-tip="Volver al inicio"
+          data-tip={aiOffline ? "Volver al inicio — Sin internet" : "Volver al inicio"}
           data-tip-side="left"
           aria-label="Volver al inicio"
-          className={`ai-stag-btn glass-panel absolute right-4 top-3.5 z-30 flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-500/40 shadow-[var(--shadow-glass)] transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          className={`ai-stag-btn glass-panel absolute right-4 top-3.5 z-30 flex h-10 w-10 items-center justify-center rounded-2xl border shadow-[var(--shadow-glass)] transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            aiOffline ? "border-amber-500/55" : "border-emerald-500/40"
+          } ${
             showAiChat
               ? "translate-y-0 scale-100 rotate-0 opacity-100"
               : "pointer-events-none -translate-y-3.5 scale-75 -rotate-12 opacity-0"
@@ -236,6 +241,14 @@ export default function WelcomeView({
             className="h-7 w-7 object-contain"
             draggable={false}
           />
+          {aiOffline && (
+            <span
+              className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm"
+              title="Sin conexión a internet"
+            >
+              <WifiOff className="h-2.5 w-2.5" />
+            </span>
+          )}
         </button>
       )}
 
@@ -368,10 +381,22 @@ export default function WelcomeView({
                 <button
                   type="button"
                   onClick={onToggleAiHome}
-                  data-tip="Abrir Asistente IA"
+                  data-tip={
+                    aiOffline
+                      ? "Asistente IA — Sin conexión a internet"
+                      : "Abrir Asistente IA"
+                  }
                   data-tip-side="right"
-                  aria-label="Abrir Asistente IA"
-                  className="ai-stag-btn relative flex h-20 w-20 cursor-pointer items-center justify-center rounded-3xl border border-emerald-500/45 bg-[var(--glass-elevated)] shadow-[var(--shadow-glass)] transition-all duration-300 hover:scale-105 hover:border-emerald-400"
+                  aria-label={
+                    aiOffline
+                      ? "Asistente IA — Sin conexión a internet"
+                      : "Abrir Asistente IA"
+                  }
+                  className={`ai-stag-btn relative flex h-20 w-20 cursor-pointer items-center justify-center rounded-3xl border bg-[var(--glass-elevated)] shadow-[var(--shadow-glass)] transition-all duration-300 hover:scale-105 ${
+                    aiOffline
+                      ? "border-amber-500/55 hover:border-amber-400"
+                      : "border-emerald-500/45 hover:border-emerald-400"
+                  }`}
                 >
                   <img
                     src={logoSrc}
@@ -379,12 +404,21 @@ export default function WelcomeView({
                     className="h-16 w-16 object-contain"
                     draggable={false}
                   />
-                  <span
-                    className="absolute -bottom-1.5 -right-1.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide text-white shadow-sm"
-                    style={{ background: "#10b981" }}
-                  >
-                    IA
-                  </span>
+                  {aiOffline ? (
+                    <span
+                      className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm ring-2 ring-[var(--glass-elevated)]"
+                      title="Sin conexión a internet"
+                    >
+                      <WifiOff className="h-3.5 w-3.5" />
+                    </span>
+                  ) : (
+                    <span
+                      className="absolute -bottom-1.5 -right-1.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide text-white shadow-sm"
+                      style={{ background: "#10b981" }}
+                    >
+                      IA
+                    </span>
+                  )}
                 </button>
               ) : (
                 <div className="relative flex h-20 w-20 items-center justify-center rounded-3xl border border-[var(--glass-border-strong)] bg-[var(--glass-elevated)] shadow-[var(--shadow-glass)]">
@@ -510,6 +544,7 @@ export default function WelcomeView({
             <AiChatPanel
               mode="full"
               theme={theme}
+              aiOffline={aiOffline}
               providerLabel={aiProviderLabel}
               modelName={aiModelName}
               sessions={aiSessions}

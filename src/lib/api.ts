@@ -190,6 +190,14 @@ export function getHardwareInfo(): Promise<HardwareInfo> {
   return invoke<HardwareInfo>("get_hardware_info");
 }
 
+export async function checkInternetConnectivity(): Promise<boolean> {
+  try {
+    return await invoke<boolean>("check_internet_connectivity");
+  } catch {
+    return typeof navigator !== "undefined" ? navigator.onLine : true;
+  }
+}
+
 export function loadEditableDocument(path: string): Promise<EditableDocument> {
   return invoke<EditableDocument>("load_editable_document", { path });
 }
