@@ -2,6 +2,7 @@ export type ToolId =
   | "edit"
   | "ocr"
   | "organize"
+  | "page_tools"
   | "merge"
   | "split"
   | "rotate"
@@ -12,12 +13,14 @@ export type ToolId =
   | "security"
   | "compress"
   | "redact"
+  | "sanitize"
   | "flatten"
   | "metadata"
   | "compare"
   | "repair"
   | "convert"
   | "images"
+  | "print_tools"
   | "batch_ocr";
 
 export type DocumentKind = "pdf" | "rich_text" | "spreadsheet" | "presentation" | "image";

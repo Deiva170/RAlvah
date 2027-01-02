@@ -44,6 +44,8 @@ pub struct AppSettings {
     pub recent_files: Vec<String>,
     pub ocr_mode: String,
     pub ocr_lang: String,
+    pub ocr_model_version: String,
+    pub ocr_layout_mode: String,
     pub gpu_mode: String,
     pub book_view: bool,
     pub ai_enabled: bool,
@@ -62,6 +64,8 @@ impl Default for AppSettings {
             recent_files: Vec::new(),
             ocr_mode: "flash".to_string(),
             ocr_lang: "latin".to_string(),
+            ocr_model_version: "auto".to_string(),
+            ocr_layout_mode: "auto".to_string(),
             gpu_mode: "auto".to_string(),
             book_view: false,
             ai_enabled: false,
@@ -365,6 +369,22 @@ mod tests {
         assert_eq!(count_10, 1);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_settings_backcompat_ocr_0_3_defaults() {
+        let legacy_json = r#"{
+            "language": "es",
+            "theme": "dark",
+            "ocr_mode": "precise",
+            "ocr_lang": "latin",
+            "gpu_mode": "auto"
+        }"#;
+        let parsed: AppSettings = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(parsed.ocr_mode, "precise");
+        assert_eq!(parsed.ocr_lang, "latin");
+        assert_eq!(parsed.ocr_model_version, "auto");
+        assert_eq!(parsed.ocr_layout_mode, "auto");
     }
 
     #[test]

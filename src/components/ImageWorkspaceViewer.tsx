@@ -35,6 +35,8 @@ import {
   type ImageEdits,
   type ImageInfo,
   type OcrLang,
+  type OcrLayoutMode,
+  type OcrModelVersion,
   type OcrResult,
 } from "../lib/api";
 import {
@@ -72,6 +74,8 @@ interface ImageWorkspaceViewerProps {
   path: string;
   ocrMode: "flash" | "precise";
   ocrLang?: OcrLang;
+  ocrModelVersion?: OcrModelVersion;
+  ocrLayoutMode?: OcrLayoutMode;
   gpuMode: "auto" | "gpu" | "cpu";
   isActivePane?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
@@ -84,6 +88,8 @@ export default function ImageWorkspaceViewer({
   path,
   ocrMode,
   ocrLang = "latin",
+  ocrModelVersion = "auto",
+  ocrLayoutMode = "auto",
   gpuMode,
   isActivePane = true,
   onDirtyChange,
@@ -318,7 +324,15 @@ export default function ImageWorkspaceViewer({
     setOcrBusy(true);
     setOcrPanelOpen(true);
     try {
-      const res = await ocrEditedImage(path, edits, ocrMode, gpuMode, ocrLang);
+      const res = await ocrEditedImage(
+        path,
+        edits,
+        ocrMode,
+        gpuMode,
+        ocrLang,
+        ocrModelVersion,
+        ocrLayoutMode
+      );
       setOcrResult(res);
       onToast(
         "success",
@@ -329,7 +343,7 @@ export default function ImageWorkspaceViewer({
     } finally {
       setOcrBusy(false);
     }
-  }, [edits, gpuMode, ocrLang, ocrMode, onToast, path]);
+  }, [edits, gpuMode, ocrLang, ocrLayoutMode, ocrMode, ocrModelVersion, onToast, path]);
 
   const handleSaveSearchablePdf = useCallback(async () => {
     const out = await saveDialog({
@@ -339,7 +353,16 @@ export default function ImageWorkspaceViewer({
     if (!out) return;
     setOcrBusy(true);
     try {
-      const savedPdf = await searchablePdfEditedImage(path, edits, out, ocrMode, gpuMode, ocrLang);
+      const savedPdf = await searchablePdfEditedImage(
+        path,
+        edits,
+        out,
+        ocrMode,
+        gpuMode,
+        ocrLang,
+        ocrModelVersion,
+        ocrLayoutMode
+      );
       onToast("success", t("toast_searchable_pdf_created", getBaseName(savedPdf)));
       onOpenNewTab?.(savedPdf);
     } catch (err) {
@@ -347,7 +370,7 @@ export default function ImageWorkspaceViewer({
     } finally {
       setOcrBusy(false);
     }
-  }, [edits, gpuMode, ocrLang, ocrMode, onOpenNewTab, onToast, path]);
+  }, [edits, gpuMode, ocrLang, ocrLayoutMode, ocrMode, ocrModelVersion, onOpenNewTab, onToast, path]);
 
   const handleExportPdf = useCallback(async () => {
     const out = await saveDialog({

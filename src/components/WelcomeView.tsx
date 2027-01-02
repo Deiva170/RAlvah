@@ -412,7 +412,7 @@ export default function WelcomeView({
                   RAlvah
                 </h1>
                 <span className="glass-pill text-[11px] font-semibold text-[var(--accent)]">
-                  v3.3.5
+                  v3.4.0
                 </span>
               </div>
             <p className="max-w-lg text-sm text-[var(--text-secondary)]">

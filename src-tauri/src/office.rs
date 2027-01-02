@@ -1,4 +1,4 @@
-//! Thin desktop adapter over `ralvah-office` v0.1.2 (100% pure Rust, zero LibreOffice).
+//! Thin desktop adapter over `ralvah-office` v0.3.0 (100% pure Rust, zero LibreOffice).
 
 use std::path::Path;
 

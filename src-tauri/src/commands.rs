@@ -3,9 +3,11 @@ use crate::ai;
 use crate::config::{self, AppSettings, StoredAiSession};
 use crate::hardware::{self, HardwareInfo};
 use crate::image_ops::{self, ImageEdits, ImageInfo};
-use crate::ocr::{self, OcrResult};
+use crate::ocr::{self, OcrResult, OcrStructuredResult};
+use crate::ocr_models::{self, OcrModelsStatus};
 use crate::office::{self, EditableDocument};
 use crate::pdf_ops::{self, CompareResult, CompressResult, MetadataInput, PdfInfo, RedactResult};
+use crate::pdf_tools_v3::{self, BookmarkEntry, ManualDuplexOutput};
 use crate::pdf_viewer::{self, PdfDocumentLayout};
 
 #[tauri::command]
@@ -418,9 +420,62 @@ pub async fn run_ocr(
     mode: String,
     gpu_mode: String,
     ocr_lang: Option<String>,
+    model_version: Option<String>,
+    layout_mode: Option<String>,
 ) -> Result<OcrResult, String> {
-    let lang = ocr_lang.unwrap_or_else(|| config::load_settings().ocr_lang);
-    tokio::task::spawn_blocking(move || ocr::run_ocr_with_lang(&path, &mode, &gpu_mode, &lang))
+    let settings = config::load_settings();
+    let lang = ocr_lang.unwrap_or(settings.ocr_lang);
+    let mv = model_version.unwrap_or(settings.ocr_model_version);
+    let lm = layout_mode.unwrap_or(settings.ocr_layout_mode);
+    tokio::task::spawn_blocking(move || {
+        ocr::run_ocr_with_options(&path, &mode, &gpu_mode, &lang, &mv, &lm)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn run_ocr_structured(
+    path: String,
+    mode: String,
+    gpu_mode: String,
+    ocr_lang: Option<String>,
+    model_version: Option<String>,
+    layout_mode: Option<String>,
+) -> Result<OcrStructuredResult, String> {
+    let settings = config::load_settings();
+    let lang = ocr_lang.unwrap_or(settings.ocr_lang);
+    let mv = model_version.unwrap_or(settings.ocr_model_version);
+    let lm = layout_mode.unwrap_or(settings.ocr_layout_mode);
+    tokio::task::spawn_blocking(move || {
+        ocr::run_ocr_structured(&path, &mode, &gpu_mode, &lang, &mv, &lm)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_ocr_models_status() -> Result<OcrModelsStatus, String> {
+    tokio::task::spawn_blocking(ocr_models::get_models_status)
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn download_ocr_pack(
+    window: tauri::WebviewWindow,
+    pack_id: String,
+) -> Result<OcrModelsStatus, String> {
+    use tauri::Emitter;
+    ocr_models::download_pack(&pack_id, |progress| {
+        let _ = window.emit("ocr-model-download-progress", &progress);
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_ocr_pack(pack_id: String) -> Result<OcrModelsStatus, String> {
+    tokio::task::spawn_blocking(move || ocr_models::delete_pack(&pack_id))
         .await
         .map_err(|e| format!("Task join error: {e}"))?
 }
@@ -432,10 +487,15 @@ pub async fn save_searchable_pdf(
     mode: String,
     gpu_mode: String,
     ocr_lang: Option<String>,
+    model_version: Option<String>,
+    layout_mode: Option<String>,
 ) -> Result<String, String> {
-    let lang = ocr_lang.unwrap_or_else(|| config::load_settings().ocr_lang);
+    let settings = config::load_settings();
+    let lang = ocr_lang.unwrap_or(settings.ocr_lang);
+    let mv = model_version.unwrap_or(settings.ocr_model_version);
+    let lm = layout_mode.unwrap_or(settings.ocr_layout_mode);
     tokio::task::spawn_blocking(move || {
-        ocr::save_searchable_pdf_with_lang(&path, &output_path, &mode, &gpu_mode, &lang)
+        ocr::save_searchable_pdf_with_options(&path, &output_path, &mode, &gpu_mode, &lang, &mv, &lm)
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
@@ -513,11 +573,16 @@ pub async fn ocr_edited_image(
     mode: String,
     gpu_mode: String,
     ocr_lang: Option<String>,
+    model_version: Option<String>,
+    layout_mode: Option<String>,
 ) -> Result<OcrResult, String> {
-    let lang = ocr_lang.unwrap_or_else(|| config::load_settings().ocr_lang);
+    let settings = config::load_settings();
+    let lang = ocr_lang.unwrap_or(settings.ocr_lang);
+    let mv = model_version.unwrap_or(settings.ocr_model_version);
+    let lm = layout_mode.unwrap_or(settings.ocr_layout_mode);
     tokio::task::spawn_blocking(move || {
         image_ops::with_materialized_image(&source_path, &edits, |img_path| {
-            ocr::run_ocr_with_lang(img_path, &mode, &gpu_mode, &lang)
+            ocr::run_ocr_with_options(img_path, &mode, &gpu_mode, &lang, &mv, &lm)
         })
     })
     .await
@@ -532,11 +597,16 @@ pub async fn searchable_pdf_edited_image(
     mode: String,
     gpu_mode: String,
     ocr_lang: Option<String>,
+    model_version: Option<String>,
+    layout_mode: Option<String>,
 ) -> Result<String, String> {
-    let lang = ocr_lang.unwrap_or_else(|| config::load_settings().ocr_lang);
+    let settings = config::load_settings();
+    let lang = ocr_lang.unwrap_or(settings.ocr_lang);
+    let mv = model_version.unwrap_or(settings.ocr_model_version);
+    let lm = layout_mode.unwrap_or(settings.ocr_layout_mode);
     tokio::task::spawn_blocking(move || {
         image_ops::with_materialized_image(&source_path, &edits, |img_path| {
-            ocr::save_searchable_pdf_with_lang(img_path, &output_path, &mode, &gpu_mode, &lang)
+            ocr::save_searchable_pdf_with_options(img_path, &output_path, &mode, &gpu_mode, &lang, &mv, &lm)
         })
     })
     .await
@@ -546,4 +616,429 @@ pub async fn searchable_pdf_edited_image(
 #[tauri::command]
 pub async fn ai_chat_turn(request: ai::AiChatRequest) -> Result<ai::AiChatResponse, String> {
     ai::run_ai_chat_turn(request).await
+}
+
+// --- ralvah-pdf v0.3.0 tools & print commands ---
+
+#[tauri::command]
+pub async fn resize_pdf(
+    path: String,
+    output_path: String,
+    size: String,
+    custom_width_pt: Option<f32>,
+    custom_height_pt: Option<f32>,
+    mode: String,
+    auto_orient: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::resize_pdf(
+            &path,
+            &output_path,
+            &size,
+            custom_width_pt,
+            custom_height_pt,
+            &mode,
+            auto_orient,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn split_pdf_by_size(
+    path: String,
+    output_dir: String,
+    max_mb: f64,
+) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || pdf_tools_v3::split_pdf_by_size(&path, &output_dir, max_mb))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn split_pdf_by_bookmarks(
+    path: String,
+    output_dir: String,
+    max_level: usize,
+) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::split_pdf_by_bookmarks(&path, &output_dir, max_level)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn split_double_pages(
+    path: String,
+    output_path: String,
+    axis: String,
+    right_to_left: bool,
+    only_landscape: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::split_double_pages(&path, &output_path, &axis, right_to_left, only_landscape)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn interleave_pdfs(
+    path_a: String,
+    path_b: String,
+    output_path: String,
+    reverse_second: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::interleave_pdfs(&path_a, &path_b, &output_path, reverse_second)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn reverse_pdf(path: String, output_path: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || pdf_tools_v3::reverse_pdf(&path, &output_path))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn insert_blank_pages(
+    path: String,
+    output_path: String,
+    after_pages: Vec<u32>,
+    size: Option<String>,
+    custom_width_pt: Option<f32>,
+    custom_height_pt: Option<f32>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::insert_blank_pages(
+            &path,
+            &output_path,
+            &after_pages,
+            size.as_deref(),
+            custom_width_pt,
+            custom_height_pt,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn overlay_pdf(
+    base_path: String,
+    overlay_path: String,
+    output_path: String,
+    position: String,
+    repeat: String,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::overlay_pdf(&base_path, &overlay_path, &output_path, &position, &repeat)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn add_image_watermark(
+    path: String,
+    image_path: String,
+    output_path: String,
+    opacity: f32,
+    scale: f32,
+    rotation_deg: f32,
+    tile: bool,
+    x_pct: f32,
+    y_pct: f32,
+    pages_spec: Option<String>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::add_image_watermark(
+            &path,
+            &image_path,
+            &output_path,
+            opacity,
+            scale,
+            rotation_deg,
+            tile,
+            x_pct,
+            y_pct,
+            pages_spec.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn extract_images_from_pdf(
+    path: String,
+    output_dir: String,
+) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || pdf_tools_v3::extract_images_from_pdf(&path, &output_dir))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn remove_images_from_pdf(path: String, output_path: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || pdf_tools_v3::remove_images_from_pdf(&path, &output_path))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn remove_blank_pages(
+    path: String,
+    output_path: String,
+    min_text_chars: usize,
+    visual_white_ratio: Option<f32>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::remove_blank_pages(&path, &output_path, min_text_chars, visual_white_ratio)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn sanitize_pdf(
+    path: String,
+    output_path: String,
+    strip_metadata: bool,
+    strip_javascript: bool,
+    strip_actions: bool,
+    strip_annotations: bool,
+    strip_attachments: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::sanitize_pdf(
+            &path,
+            &output_path,
+            strip_metadata,
+            strip_javascript,
+            strip_actions,
+            strip_annotations,
+            strip_attachments,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn extract_bookmarks(path: String) -> Result<Vec<BookmarkEntry>, String> {
+    tokio::task::spawn_blocking(move || pdf_tools_v3::extract_bookmarks(&path))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn set_bookmarks(
+    path: String,
+    output_path: String,
+    bookmarks: Vec<BookmarkEntry>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::set_bookmarks(&path, &output_path, &bookmarks)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn list_attachments(path: String) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || pdf_tools_v3::list_attachments(&path))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn extract_attachments_to_dir(
+    path: String,
+    output_dir: String,
+) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::extract_attachments_to_dir(&path, &output_dir)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn embed_attachment(
+    path: String,
+    attachment_path: String,
+    output_path: String,
+    mime_type: Option<String>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::embed_attachment(&path, &attachment_path, &output_path, mime_type.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn nup_pdf(
+    path: String,
+    output_path: String,
+    preset: String,
+    sheet_size: String,
+    landscape: Option<bool>,
+    margin_pt: f32,
+    gutter_pt: f32,
+    draw_border: bool,
+    column_major: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::nup_pdf(
+            &path,
+            &output_path,
+            &preset,
+            &sheet_size,
+            landscape,
+            margin_pt,
+            gutter_pt,
+            draw_border,
+            column_major,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn booklet_pdf(
+    path: String,
+    output_path: String,
+    sheet_size: String,
+    margin_pt: f32,
+    gutter_pt: f32,
+    right_to_left: bool,
+    short_edge_flip: bool,
+    draw_fold_line: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::booklet_pdf(
+            &path,
+            &output_path,
+            &sheet_size,
+            margin_pt,
+            gutter_pt,
+            right_to_left,
+            short_edge_flip,
+            draw_fold_line,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn prepare_manual_duplex(
+    path: String,
+    output_dir: String,
+    reverse_even: bool,
+    pad_even_with_blank: bool,
+) -> Result<ManualDuplexOutput, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::prepare_manual_duplex(&path, &output_dir, reverse_even, pad_even_with_blank)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn tile_pdf_for_poster(
+    path: String,
+    output_path: String,
+    cols: u32,
+    rows: u32,
+    sheet_size: String,
+    landscape: bool,
+    overlap_pt: f32,
+    margin_pt: f32,
+    draw_cut_marks: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::tile_pdf_for_poster(
+            &path,
+            &output_path,
+            cols,
+            rows,
+            &sheet_size,
+            landscape,
+            overlap_pt,
+            margin_pt,
+            draw_cut_marks,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn add_print_marks(
+    path: String,
+    output_path: String,
+    bleed_pt: f32,
+    mark_margin_pt: f32,
+    crop_marks: bool,
+    registration_marks: bool,
+    page_info_label: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::add_print_marks(
+            &path,
+            &output_path,
+            bleed_pt,
+            mark_margin_pt,
+            crop_marks,
+            registration_marks,
+            page_info_label,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn convert_pdf_color(
+    path: String,
+    output_path: String,
+    mode: String,
+    threshold: Option<u8>,
+    lightness: Option<f32>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::convert_pdf_color(&path, &output_path, &mode, threshold, lightness)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn auto_crop_pdf(
+    path: String,
+    output_path: String,
+    white_threshold: u8,
+    padding_pt: f32,
+    dpi: u32,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        pdf_tools_v3::auto_crop_pdf(&path, &output_path, white_threshold, padding_pt, dpi)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }

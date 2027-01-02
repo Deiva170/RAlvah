@@ -1,4 +1,4 @@
-//! Thin desktop adapter over `ralvah-pdf` v0.1.2.
+//! Thin desktop adapter over `ralvah-pdf` v0.3.0.
 //!
 //! Configures the bundled PDFium library path once and converts desktop string
 //! parameters to `ralvah-pdf`'s typed enums while returning `Result<_, String>`

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { getAvailableLanguages, t } from "../i18n";
 import { getHardwareInfo, type AppSettings, type HardwareInfo } from "../lib/api";
+import OcrModelsCard from "./OcrModelsCard";
 
 interface SettingsModalProps {
   open: boolean;
@@ -247,7 +248,7 @@ export default function SettingsModal({
             </div>
           </div>
 
-          {/* OCR Language Profile (PP-OCRv5) */}
+          {/* OCR Language Profile (PP-OCRv5 / v6) */}
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <ScanText className="h-3.5 w-3.5" />
@@ -267,7 +268,63 @@ export default function SettingsModal({
               <option value="auto">{t("ocr_lang_auto")}</option>
               <option value="multi">{t("ocr_lang_multi")}</option>
               <option value="cyrillic">{t("ocr_lang_cyrillic")}</option>
+              <option value="korean">{t("ocr_lang_korean")}</option>
+              <option value="arabic">{t("ocr_lang_arabic")}</option>
+              <option value="devanagari">{t("ocr_lang_devanagari")}</option>
             </select>
+          </div>
+
+          {/* OCR Engine Version & Layout Mode */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <ScanText className="h-3.5 w-3.5" />
+                <span>{t("settings_ocr_engine_version")}</span>
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { value: "auto", label: t("settings_accel_auto") },
+                  { value: "v5", label: "v5" },
+                  { value: "v6", label: "v6" },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      setDraft((d) => ({ ...d, ocr_model_version: opt.value }))
+                    }
+                    className={`glass-btn px-2 text-xs ${
+                      (draft.ocr_model_version || "auto") === opt.value
+                        ? "glass-btn-active"
+                        : ""
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <ScanText className="h-3.5 w-3.5" />
+                <span>{t("settings_ocr_layout_mode")}</span>
+              </label>
+              <select
+                value={draft.ocr_layout_mode || "auto"}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    ocr_layout_mode: e.target.value as AppSettings["ocr_layout_mode"],
+                  }))
+                }
+                className="glass-select text-xs"
+              >
+                <option value="auto">{t("ocr_layout_auto")}</option>
+                <option value="geometric">{t("ocr_layout_geometric")}</option>
+                <option value="neural">{t("ocr_layout_neural")}</option>
+              </select>
+            </div>
           </div>
 
           {/* GPU Mode */}
@@ -295,6 +352,9 @@ export default function SettingsModal({
               ))}
             </div>
           </div>
+
+          {/* Optional OCR Model Packs */}
+          <OcrModelsCard />
 
           {/* AI Assistant BYOK Card with explicit green Confirm button */}
           <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] p-4">

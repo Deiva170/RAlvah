@@ -78,7 +78,7 @@ dependencies = [
 
 [[package]]
 name = "alvahpdf"
-version = "3.3.5"
+version = "3.4.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3644,9 +3644,9 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "ralvah-ocr"
-version = "0.1.2"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f1246dbebf31bff5b489a03dbc134933a91087463a16c27b521ce209b973feb"
+checksum = "6cfb376f40c066a40459cd166db2ee8db3730bf9a885f869ccc2e876e6b0c1e5"
 dependencies = [
  "image",
  "lopdf",
@@ -3661,9 +3661,9 @@ dependencies = [
 
 [[package]]
 name = "ralvah-office"
-version = "0.1.2"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "981e29252c1a9989f649e7d2023b2fdc35a8e172d2944d4da70d79e7806ba7b5"
+checksum = "84ff78d1275bcb888d46c902ab449eb98c76d9e2fe93397c3f551088dad3ac41"
 dependencies = [
  "base64 0.22.1",
  "calamine",
@@ -3677,15 +3677,16 @@ dependencies = [
  "rust_xlsxwriter",
  "serde",
  "ttf-parser",
+ "unicode-bidi",
  "uuid",
  "zip 2.6.1",
 ]
 
 [[package]]
 name = "ralvah-pdf"
-version = "0.1.2"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc54c6784b23299fc81497706a01b75828a7e086169036259602d6d58bc2a104"
+checksum = "313d07aa7afd73a6405773b53f95d4f2856565e5093d97e6532c8b349ced625b"
 dependencies = [
  "base64 0.22.1",
  "image",

@@ -1,6 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type OcrLang = "latin" | "auto" | "multi" | "cyrillic";
+export type OcrLang =
+  | "latin"
+  | "auto"
+  | "multi"
+  | "cyrillic"
+  | "korean"
+  | "arabic"
+  | "devanagari";
+export type OcrModelVersion = "auto" | "v5" | "v6";
+export type OcrLayoutMode = "auto" | "geometric" | "neural";
 
 export interface AppSettings {
   language: string;
@@ -8,6 +17,8 @@ export interface AppSettings {
   recent_files: string[];
   ocr_mode: "flash" | "precise";
   ocr_lang: OcrLang;
+  ocr_model_version: OcrModelVersion;
+  ocr_layout_mode: OcrLayoutMode;
   gpu_mode: "auto" | "gpu" | "cpu";
   book_view: boolean;
   ai_enabled: boolean;
@@ -24,6 +35,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recent_files: [],
   ocr_mode: "flash",
   ocr_lang: "latin",
+  ocr_model_version: "auto",
+  ocr_layout_mode: "auto",
   gpu_mode: "auto",
   book_view: false,
   ai_enabled: false,
@@ -163,6 +176,93 @@ export interface OcrResult {
   backend: string;
   profile?: string;
   duration_ms: number;
+}
+
+export interface OcrBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  text: string;
+  confidence: number;
+}
+
+export interface OcrLayoutRegion {
+  kind: string;
+  label: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  score: number;
+  reading_order: number;
+  text: string;
+}
+
+export interface OcrTableCell {
+  text: string;
+  row_span: number;
+  col_span: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface OcrTable {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  rows: OcrTableCell[][];
+  html: string;
+  markdown: string;
+}
+
+export interface OcrPage {
+  page_index: number;
+  width: number;
+  height: number;
+  text: string;
+  mean_confidence: number;
+  boxes: OcrBox[];
+  regions: OcrLayoutRegion[];
+  tables: OcrTable[];
+}
+
+export interface OcrStructuredResult {
+  summary: OcrResult;
+  pages: OcrPage[];
+}
+
+export interface OcrPackStatus {
+  id: string;
+  approx_mb: number;
+  installed: boolean;
+  installed_bytes: number;
+  files_present: number;
+  files_total: number;
+}
+
+export interface OcrModelsStatus {
+  models_dir: string;
+  writable: boolean;
+  has_v5_base: boolean;
+  has_v6: boolean;
+  has_neural_layout: boolean;
+  has_table_structure: boolean;
+  packs: OcrPackStatus[];
+}
+
+export interface OcrDownloadProgress {
+  pack_id: string;
+  file_name: string;
+  file_index: number;
+  files_total: number;
+  bytes_downloaded: number;
+  total_bytes: number | null;
+  percent: number | null;
+  done: boolean;
 }
 
 export function getStartupFiles(): Promise<string[]> {
@@ -498,9 +598,48 @@ export function runOcr(
   path: string,
   mode: "flash" | "precise",
   gpuMode: "auto" | "gpu" | "cpu",
-  ocrLang?: OcrLang
+  ocrLang?: OcrLang,
+  modelVersion?: OcrModelVersion,
+  layoutMode?: OcrLayoutMode
 ): Promise<OcrResult> {
-  return invoke<OcrResult>("run_ocr", { path, mode, gpuMode, ocrLang });
+  return invoke<OcrResult>("run_ocr", {
+    path,
+    mode,
+    gpuMode,
+    ocrLang,
+    modelVersion,
+    layoutMode,
+  });
+}
+
+export function runOcrStructured(
+  path: string,
+  mode: "flash" | "precise",
+  gpuMode: "auto" | "gpu" | "cpu",
+  ocrLang?: OcrLang,
+  modelVersion?: OcrModelVersion,
+  layoutMode?: OcrLayoutMode
+): Promise<OcrStructuredResult> {
+  return invoke<OcrStructuredResult>("run_ocr_structured", {
+    path,
+    mode,
+    gpuMode,
+    ocrLang,
+    modelVersion,
+    layoutMode,
+  });
+}
+
+export function getOcrModelsStatus(): Promise<OcrModelsStatus> {
+  return invoke<OcrModelsStatus>("get_ocr_models_status");
+}
+
+export function downloadOcrPack(packId: string): Promise<OcrModelsStatus> {
+  return invoke<OcrModelsStatus>("download_ocr_pack", { packId });
+}
+
+export function deleteOcrPack(packId: string): Promise<OcrModelsStatus> {
+  return invoke<OcrModelsStatus>("delete_ocr_pack", { packId });
 }
 
 export function saveSearchablePdf(
@@ -508,7 +647,9 @@ export function saveSearchablePdf(
   outputPath: string,
   mode: "flash" | "precise",
   gpuMode: "auto" | "gpu" | "cpu",
-  ocrLang?: OcrLang
+  ocrLang?: OcrLang,
+  modelVersion?: OcrModelVersion,
+  layoutMode?: OcrLayoutMode
 ): Promise<string> {
   return invoke<string>("save_searchable_pdf", {
     path,
@@ -516,6 +657,8 @@ export function saveSearchablePdf(
     mode,
     gpuMode,
     ocrLang,
+    modelVersion,
+    layoutMode,
   });
 }
 
@@ -607,7 +750,9 @@ export function ocrEditedImage(
   edits: ImageEdits,
   mode: "flash" | "precise",
   gpuMode: "auto" | "gpu" | "cpu",
-  ocrLang?: OcrLang
+  ocrLang?: OcrLang,
+  modelVersion?: OcrModelVersion,
+  layoutMode?: OcrLayoutMode
 ): Promise<OcrResult> {
   return invoke<OcrResult>("ocr_edited_image", {
     sourcePath,
@@ -615,6 +760,8 @@ export function ocrEditedImage(
     mode,
     gpuMode,
     ocrLang,
+    modelVersion,
+    layoutMode,
   });
 }
 
@@ -624,7 +771,9 @@ export function searchablePdfEditedImage(
   outputPath: string,
   mode: "flash" | "precise",
   gpuMode: "auto" | "gpu" | "cpu",
-  ocrLang?: OcrLang
+  ocrLang?: OcrLang,
+  modelVersion?: OcrModelVersion,
+  layoutMode?: OcrLayoutMode
 ): Promise<string> {
   return invoke<string>("searchable_pdf_edited_image", {
     sourcePath,
@@ -633,9 +782,382 @@ export function searchablePdfEditedImage(
     mode,
     gpuMode,
     ocrLang,
+    modelVersion,
+    layoutMode,
   });
 }
 
 export function aiChatTurn(request: AiChatRequest): Promise<AiChatResponse> {
   return invoke<AiChatResponse>("ai_chat_turn", { request });
+}
+
+// --- ralvah-pdf v0.3.0 tools & print APIs ---
+
+export type PdfPageSizePreset = "A4" | "A3" | "A5" | "Letter" | "Legal" | "custom";
+export type PdfResizeMode = "fit" | "fill" | "stretch";
+export type PdfColorMode = "grayscale" | "bw" | "invert" | "toner_save";
+
+export interface BookmarkEntry {
+  title: string;
+  page: number;
+  children: BookmarkEntry[];
+}
+
+export interface ManualDuplexOutput {
+  odd_path: string;
+  even_path: string;
+  odd_pages: number;
+  even_pages: number;
+  padded_blank: boolean;
+}
+
+export function resizePdf(
+  path: string,
+  outputPath: string,
+  size: PdfPageSizePreset,
+  mode: PdfResizeMode,
+  autoOrient: boolean,
+  customWidthPt?: number,
+  customHeightPt?: number
+): Promise<string> {
+  return invoke<string>("resize_pdf", {
+    path,
+    outputPath,
+    size,
+    customWidthPt,
+    customHeightPt,
+    mode,
+    autoOrient,
+  });
+}
+
+export function splitPdfBySize(
+  path: string,
+  outputDir: string,
+  maxMb: number
+): Promise<string[]> {
+  return invoke<string[]>("split_pdf_by_size", { path, outputDir, maxMb });
+}
+
+export function splitPdfByBookmarks(
+  path: string,
+  outputDir: string,
+  maxLevel: number
+): Promise<string[]> {
+  return invoke<string[]>("split_pdf_by_bookmarks", { path, outputDir, maxLevel });
+}
+
+export function splitDoublePages(
+  path: string,
+  outputPath: string,
+  axis: "vertical" | "horizontal",
+  rightToLeft: boolean,
+  onlyLandscape: boolean
+): Promise<string> {
+  return invoke<string>("split_double_pages", {
+    path,
+    outputPath,
+    axis,
+    rightToLeft,
+    onlyLandscape,
+  });
+}
+
+export function interleavePdfs(
+  pathA: string,
+  pathB: string,
+  outputPath: string,
+  reverseSecond: boolean
+): Promise<string> {
+  return invoke<string>("interleave_pdfs", {
+    pathA,
+    pathB,
+    outputPath,
+    reverseSecond,
+  });
+}
+
+export function reversePdf(path: string, outputPath: string): Promise<string> {
+  return invoke<string>("reverse_pdf", { path, outputPath });
+}
+
+export function insertBlankPages(
+  path: string,
+  outputPath: string,
+  afterPages: number[],
+  size?: string,
+  customWidthPt?: number,
+  customHeightPt?: number
+): Promise<string> {
+  return invoke<string>("insert_blank_pages", {
+    path,
+    outputPath,
+    afterPages,
+    size,
+    customWidthPt,
+    customHeightPt,
+  });
+}
+
+export function overlayPdf(
+  basePath: string,
+  overlayPath: string,
+  outputPath: string,
+  position: "foreground" | "background",
+  repeat: "repeat_all" | "first_page_only" | "match_pages"
+): Promise<string> {
+  return invoke<string>("overlay_pdf", {
+    basePath,
+    overlayPath,
+    outputPath,
+    position,
+    repeat,
+  });
+}
+
+export function addImageWatermark(
+  path: string,
+  imagePath: string,
+  outputPath: string,
+  opacity: number,
+  scale: number,
+  rotationDeg: number,
+  tile: boolean,
+  xPct: number,
+  yPct: number,
+  pagesSpec?: string
+): Promise<string> {
+  return invoke<string>("add_image_watermark", {
+    path,
+    imagePath,
+    outputPath,
+    opacity,
+    scale,
+    rotationDeg,
+    tile,
+    xPct,
+    yPct,
+    pagesSpec,
+  });
+}
+
+export function extractImagesFromPdf(
+  path: string,
+  outputDir: string
+): Promise<string[]> {
+  return invoke<string[]>("extract_images_from_pdf", { path, outputDir });
+}
+
+export function removeImagesFromPdf(
+  path: string,
+  outputPath: string
+): Promise<string> {
+  return invoke<string>("remove_images_from_pdf", { path, outputPath });
+}
+
+export function removeBlankPages(
+  path: string,
+  outputPath: string,
+  minTextChars: number,
+  visualWhiteRatio?: number
+): Promise<string> {
+  return invoke<string>("remove_blank_pages", {
+    path,
+    outputPath,
+    minTextChars,
+    visualWhiteRatio,
+  });
+}
+
+export function sanitizePdf(
+  path: string,
+  outputPath: string,
+  stripMetadata: boolean,
+  stripJavascript: boolean,
+  stripActions: boolean,
+  stripAnnotations: boolean,
+  stripAttachments: boolean
+): Promise<string> {
+  return invoke<string>("sanitize_pdf", {
+    path,
+    outputPath,
+    stripMetadata,
+    stripJavascript,
+    stripActions,
+    stripAnnotations,
+    stripAttachments,
+  });
+}
+
+export function extractBookmarks(path: string): Promise<BookmarkEntry[]> {
+  return invoke<BookmarkEntry[]>("extract_bookmarks", { path });
+}
+
+export function setBookmarks(
+  path: string,
+  outputPath: string,
+  bookmarks: BookmarkEntry[]
+): Promise<string> {
+  return invoke<string>("set_bookmarks", { path, outputPath, bookmarks });
+}
+
+export function listAttachments(path: string): Promise<string[]> {
+  return invoke<string[]>("list_attachments", { path });
+}
+
+export function extractAttachmentsToDir(
+  path: string,
+  outputDir: string
+): Promise<string[]> {
+  return invoke<string[]>("extract_attachments_to_dir", { path, outputDir });
+}
+
+export function embedAttachment(
+  path: string,
+  attachmentPath: string,
+  outputPath: string,
+  mimeType?: string
+): Promise<string> {
+  return invoke<string>("embed_attachment", {
+    path,
+    attachmentPath,
+    outputPath,
+    mimeType,
+  });
+}
+
+export function nupPdf(
+  path: string,
+  outputPath: string,
+  preset: "2up" | "4up" | "6up" | "9up" | "16up",
+  sheetSize: PdfPageSizePreset,
+  landscape: boolean | undefined,
+  marginPt: number,
+  gutterPt: number,
+  drawBorder: boolean,
+  columnMajor: boolean
+): Promise<string> {
+  return invoke<string>("nup_pdf", {
+    path,
+    outputPath,
+    preset,
+    sheetSize,
+    landscape,
+    marginPt,
+    gutterPt,
+    drawBorder,
+    columnMajor,
+  });
+}
+
+export function bookletPdf(
+  path: string,
+  outputPath: string,
+  sheetSize: PdfPageSizePreset,
+  marginPt: number,
+  gutterPt: number,
+  rightToLeft: boolean,
+  shortEdgeFlip: boolean,
+  drawFoldLine: boolean
+): Promise<string> {
+  return invoke<string>("booklet_pdf", {
+    path,
+    outputPath,
+    sheetSize,
+    marginPt,
+    gutterPt,
+    rightToLeft,
+    shortEdgeFlip,
+    drawFoldLine,
+  });
+}
+
+export function prepareManualDuplex(
+  path: string,
+  outputDir: string,
+  reverseEven: boolean,
+  padEvenWithBlank: boolean
+): Promise<ManualDuplexOutput> {
+  return invoke<ManualDuplexOutput>("prepare_manual_duplex", {
+    path,
+    outputDir,
+    reverseEven,
+    padEvenWithBlank,
+  });
+}
+
+export function tilePdfForPoster(
+  path: string,
+  outputPath: string,
+  cols: number,
+  rows: number,
+  sheetSize: PdfPageSizePreset,
+  landscape: boolean,
+  overlapPt: number,
+  marginPt: number,
+  drawCutMarks: boolean
+): Promise<string> {
+  return invoke<string>("tile_pdf_for_poster", {
+    path,
+    outputPath,
+    cols,
+    rows,
+    sheetSize,
+    landscape,
+    overlapPt,
+    marginPt,
+    drawCutMarks,
+  });
+}
+
+export function addPrintMarks(
+  path: string,
+  outputPath: string,
+  bleedPt: number,
+  markMarginPt: number,
+  cropMarks: boolean,
+  registrationMarks: boolean,
+  pageInfoLabel: boolean
+): Promise<string> {
+  return invoke<string>("add_print_marks", {
+    path,
+    outputPath,
+    bleedPt,
+    markMarginPt,
+    cropMarks,
+    registrationMarks,
+    pageInfoLabel,
+  });
+}
+
+export function convertPdfColor(
+  path: string,
+  outputPath: string,
+  mode: PdfColorMode,
+  threshold?: number,
+  lightness?: number
+): Promise<string> {
+  return invoke<string>("convert_pdf_color", {
+    path,
+    outputPath,
+    mode,
+    threshold,
+    lightness,
+  });
+}
+
+export function autoCropPdf(
+  path: string,
+  outputPath: string,
+  whiteThreshold: number,
+  paddingPt: number,
+  dpi: number
+): Promise<string> {
+  return invoke<string>("auto_crop_pdf", {
+    path,
+    outputPath,
+    whiteThreshold,
+    paddingPt,
+    dpi,
+  });
 }

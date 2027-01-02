@@ -1073,6 +1073,8 @@ export default function App() {
                         path={tab.doc.path}
                         ocrMode={settings.ocr_mode}
                         ocrLang={settings.ocr_lang || "latin"}
+                        ocrModelVersion={settings.ocr_model_version || "auto"}
+                        ocrLayoutMode={settings.ocr_layout_mode || "auto"}
                         gpuMode={settings.gpu_mode}
                         isActivePane={isFocused}
                         onDirtyChange={(d) => updateTabDirty(tab.id, d)}

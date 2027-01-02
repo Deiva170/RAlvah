@@ -1,6 +1,6 @@
 [package]
 name = "alvahpdf"
-version = "3.3.5"
+version = "3.4.0"
 description = "RAlvah - Native Rust PDF & Document Studio"
 edition = "2021"
 
@@ -33,9 +33,9 @@ image = "0.25"
 uuid = { version = "1", features = ["v4"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_7881", "image_latest", "thread_safe"] }
-ralvah-pdf = "0.1.2"
-ralvah-ocr = "0.1.2"
-ralvah-office = "0.1.2"
+ralvah-pdf = "0.3.0"
+ralvah-ocr = "0.3.0"
+ralvah-office = "0.3.0"
 
 [target.'cfg(windows)'.dependencies]
-ralvah-ocr = { version = "0.1.2", features = ["directml"] }
+ralvah-ocr = { version = "0.3.0", features = ["directml"] }

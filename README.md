@@ -1,43 +1,42 @@
 # RAlvah
 
-**RAlvah v3.3.0** *(formerly AlvaPDF)* is a free, open-source, offline-first Windows desktop studio for PDF processing, multilingual OCR (**PP-OCRv5**), high-fidelity bidirectional document conversion, and direct editing — written in **100% pure Rust + Tauri v2** (zero LibreOffice, zero Python) with a native Glass interface (*Obsidian Glass* dark & *Frosted Paper* light) and an optional BYOK AI Assistant.
+**RAlvah v3.4.0** *(formerly AlvaPDF)* is a free, open-source, offline-first Windows desktop studio for PDF processing, multilingual OCR (**PP-OCRv5** bundled + optional on-demand **PP-OCRv6**, **PP-DocLayoutV3** & **SLANet_plus**), high-fidelity bidirectional document conversion, image editing, and direct Office editing — written in **100% pure Rust + Tauri v2** (zero LibreOffice, zero Python) with a native Glass interface (*Obsidian Glass* dark & *Frosted Paper* light), **20 languages with RTL support**, offline detection, and an optional BYOK AI Assistant.
 
-Zero Python runtime, zero telemetry, zero subscriptions, and no file size limits.
+Powered by the standalone MIT engines [`ralvah-pdf`](https://crates.io/crates/ralvah-pdf), [`ralvah-ocr`](https://crates.io/crates/ralvah-ocr), and [`ralvah-office`](https://crates.io/crates/ralvah-office) **v0.3.0** — zero Python runtime, zero telemetry, zero subscriptions, and no file size limits.
 
 > **Legacy Python edition:** The original Python codebase (`AlvaPDF`) is preserved on the [`legacy-python`](../../tree/legacy-python) branch and tagged as `v1.0.0-python-legacy`.
 
-## Performance: AlvaPDF (Python) vs. RAlvah v3.3.0 (Rust)
+## Performance: AlvaPDF (Python) vs. RAlvah v3.4.0 (Rust)
 
-| Metric | AlvaPDF (Python v1/v2) | RAlvah v3.3.0 (Rust + Tauri v2) | Improvement |
+| Metric | AlvaPDF (Python v1/v2) | RAlvah v3.4.0 (Rust + Tauri v2) | Improvement |
 | :--- | ---: | ---: | :--- |
-| Cold startup time | `1,181 ms` | **`143 ms`** | **~8× faster** |
-| Main process private RAM | `96.4 MB` | **`12.0 MB`** | **~8× lower** *(+ WebView2 UI while open)* |
-| Core size & file count | `347.5 MiB` (`2,212` files) | **`117.63 MiB`** (`11` files) | **~3× leaner** *(201× fewer files)* |
-| Installed footprint (complete app) | `519.58 MiB` *(w/ LibreOffice)* | **`121.96 MiB`** *(pure Rust)* | **`−76.5%`** (`−397.62 MiB`) |
-| Complete installer (PP-OCRv5 + pure-Rust Office/PDF) | `170.87 MiB` *(w/ LibreOffice)* | **`65.05 MiB`** (`zip` fast mode) | **`−61.9%`**, zero LibreOffice |
+| Cold startup time | `1,181 ms` | **`143 ms`** *(v3.3.0 baseline)* | **~8× faster** |
+| Main process private RAM | `96.4 MB` | **`12.0 MB`** *(v3.3.0 baseline)* | **~8× lower** *(+ WebView2 UI while open)* |
+| Core size & file count | `347.5 MiB` (`2,212` files) | **`122.64 MiB`** (`11` files) | **~2.8× leaner** *(201× fewer files)* |
+| Installed footprint (complete app) | `519.58 MiB` *(w/ LibreOffice)* | **`122.64 MiB`** *(pure Rust)* | **`−76.4%`** (`−396.94 MiB`) |
+| Complete installer (PP-OCRv5 + pure-Rust Office/PDF) | `170.87 MiB` *(w/ LibreOffice)* | **`66.52 MiB`** (`zip` fast mode) | **`−61.1%`**, zero LibreOffice |
 
-## Key Features in v3.3.0
+## Key Features in v3.4.0
 
-- **100% Pure-Rust Office/HTML → PDF & PDF/A-2b Engine (Zero LibreOffice):** Built on `krilla`, `fontdb`, and `ttf-parser` (`src-tauri/src/pdf_render.rs`) with real system fonts, per-glyph fallback, wrapped tables with `colspan`/`rowspan` and repeating headers, callouts, images, auto-oriented spreadsheets, visual PPTX/ODP slides, native ODT/ODP/RTF read/write, and strict archival PDF/A-2b export — removing 401 MiB of `LibreOfficePortable`.
-- **Multilingual PP-OCRv5 Offline OCR:** Upgraded from v3 to **PP-OCRv5** (`latin`, `auto`, `multi`, `cyrillic` with full Spanish `ñ`/accents/`¿¡`), **DirectML** GPU acceleration with automatic CPU fallback, pure-Rust shadow removal, auto-deskew, oriented crops, multi-image PDF page separation, 2D XY-Cut reading order, smart post-processing (de-hyphenation, URL/decimal protection), and optional `"Mejorar con IA"` cleanup.
-- **Multi-Tab Workspace, Split View & Smart `+ Abrir`:** Up to **4 compact adaptive tabs**, side-by-side **2-document Split View** with draggable glass divider, smart `+ Abrir` dropdown (`Abrir un nuevo documento` / `Abrir documento en una pestaña`, hidden on normal Home), and smoother spring transitions (+200 ms).
-- **Integrated Image Viewer & Lightweight Editor:** Open images directly in `ImageWorkspaceViewer` with zoom, rotate, flip, crop, brightness/contrast/grayscale/document filters, OCR + searchable PDF export, and images → PDF.
-- **True Sheet Formats & Pagination:** Real page dimensions (`A4`, `Carta`, `Oficio`, `A3`, custom) and portrait/landscape orientation (`w:orient`), deterministic 2-pass pagination, and seamless edge-to-edge page breaks.
-
-- **Optional BYOK AI Assistant (Zero Bloat):** Connect your own API Key (Gemini, OpenAI, Anthropic, or OpenAI-compatible local endpoints) with explicit green **`¿Confirmar?`** activation (clearing the key disables all AI UI instantly). Features a Chrome-search-inspired Home chat (stag logo glides top-right while the Clock History icon stays fixed top-left), a bottom-left launcher + mini-chat drawer when documents are open, built-in tutorial, and 26 live editing/PDF/OCR tools.
-- **High-Fidelity PDF → Document Conversion Engine:** Shared 4-stage Rust PDFium geometric engine (`pdf_layout.rs`) with CropBox normalization, multi-line tables (`grid`/`horizontal`/shaded/borderless), `colspan`/`rowspan`, callout boxes, 2-column layouts, inline blank-line recovery, vector diagram rasterization, styled XLSX, and visual PPTX reconstruction.
-
-- **Native Glass UI (Windows 11):** Frameless window with native *Mica/Acrylic* vibrancy, unified drag-region title bar, custom glass window controls, *Obsidian Glass* dark & *Frosted Paper* light themes, fast ~80 ms frosted tooltips, bespoke SVG icons, and glass-themed stag brand assets.
-- **Continuous PDF Viewer & Smart Book Mode:** Smooth vertical scrolling with `IntersectionObserver` page tracking, local `pdfjs-dist` worker over native Rust IPC (`read_file_bytes`), and 2-page Book Mode with automatic zoom (`105% ↔ 150%`).
-- **Direct Sheet Editor:** Edit **Word (`.docx`, `.odt`)**, **Excel (`.xlsx`, `.csv`)**, **PowerPoint (`.pptx`)**, **TXT**, **Markdown**, and **HTML** directly on the sheet. Opening a PDF in edit mode prompts conversion first using the native Rust PDFium visual reconstructor (preserving colors, table shading, fonts, alignments, and embedded images).
-- **Hardware-Accelerated Offline OCR:** Built-in **PP-OCRv5** (`ort` ONNX Runtime with **DirectML** GPU acceleration + automatic CPU fallback for incompatible nodes) sharing the native `pdfium.dll` binding across 4 language profiles (`latin`, `auto`, `multi`, `cyrillic`).
-- **20 Audited PDF & Document Tools:**
-  - **Edit & Organize:** Direct Editor, Organize Pages (reorder, rotate, delete), Merge, Split, Crop Pages, Watermark (text/image), Sign PDF (centered & clamped placement), Page Numbers.
-  - **Security & Archival:** Protect PDF (encrypt), Unlock PDF (decrypt), Redact PDF, Flatten PDF, PDF → PDF/A.
-  - **Compare, Repair & Metadata:** Compare PDFs, Repair PDF, PDF Metadata Editor.
-  - **Images & Optimization:** Images → PDF, PDF → Images, Compress PDF.
-  - **Convert & Batch:** PDF → Word (`.docx`), PDF → Excel (`.xlsx`), PDF → PowerPoint (`.pptx`), PDF → ODT, Office → PDF (100% pure-Rust `krilla` engine — zero LibreOffice), HTML → PDF, PDF → PDF/A-2b, Batch Folder Processing.
-- **Clean UX:** Dedicated Home button that resets all document state, collapsible left **History** drawer (closed by default, toggled via Clock icon), and local settings stored offline.
+- **Engines Upgraded to `v0.3.0` (`ralvah-pdf`, `ralvah-ocr`, `ralvah-office`):**
+  - **40+ PDF & Print Imposition Tools:** Adds 18 new operations on top of the existing suite — grouped cleanly in **Page Tools** (resize, interleave, reverse, insert/remove blank pages), **Sanitize PDF** (metadata/XMP, JS, actions, attachments, annotations), **Print & Imposition** (N-up `2/4/6/9/16-up`, booklet saddle-stitch, manual duplex odd/even, poster tiling, print/bleed/crop/registration marks, and grayscale/B&W/invert/toner-save color conversion), plus extensions inside Split (*by MB*, *by bookmarks*, *double 2-in-1 pages*), Crop (*auto-crop white margins*), Watermark (*image watermark*, *PDF overlay*), Images (*extract embedded*, *remove images*), and Metadata (*bookmarks editor*, *embedded attachments*).
+  - **Pure-Rust Office → PDF Fidelity:** Full PPTX `theme → slideMaster → slideLayout → slide` inheritance, DOCX `keepNext`/`keepLines`/floating tables/anchored images/multi-column sections, and XLSX merged cells & column widths — still 100% LibreOffice-free (`krilla`).
+- **Multilingual PP-OCRv5 + Optional On-Demand PP-OCRv6 & Neural Tables:**
+  - Bundled **PP-OCRv5** base models (`latin`, `auto`, `multi`, `cyrillic`) with **DirectML** GPU acceleration and automatic CPU fallback.
+  - On-demand **Optional OCR Models Manager** in *Settings* (official Apache 2.0 downloads, never bloating the base installer):
+    - `PP-OCRv6 Small` (~30 MB): unified single-pass Latin + CJK recognition.
+    - `PP-DocLayoutV3 + SLANet_plus` (~132 MB): neural layout detection and structured table extraction with **Markdown (`.md`)** and **HTML (`.html`)** copy/export.
+    - Extra `PP-OCRv5` script packs for **Korean**, **Arabic / Persian**, and **Devanagari / Hindi** (also powering hybrid `PP-OCRv6 → v5` rescue in `Auto` mode).
+- **Native Rust PDF Viewer & Image Editor (v3.3.5):**
+  - Continuous PDF viewer backed directly by native Rust **PDFium** (`pdfium-render` + bounded LRU caches, binary IPC) — removed `pdfjs-dist` completely (`−1.71 MB` JS).
+  - Integrated **Image Viewer & Editor** backed by native Rust `image_ops.rs` (zoom, rotate, flip, crop, brightness/contrast/grayscale, OCR, searchable PDF, and image → PDF).
+  - Atomic Rust persistence for AI chat sessions (`%APPDATA%\RAlvah\ai_sessions.json`).
+- **20-Language UI, RTL & Offline Mode (v3.3.5):**
+  - Fully localized across **20 languages** (`1,242` audited keys per locale) with automatic RTL direction for Arabic and Urdu (keeping document/canvas areas LTR).
+  - Live internet connectivity check with a crisp `WifiOff` indicator when the AI Assistant is enabled without a connection.
+- **Multi-Tab Workspace, Split View & Smart `+ Abrir`:** Up to **4 compact adaptive tabs**, side-by-side **2-document Split View** with draggable glass divider, smart `+ Abrir` dropdown, and smooth spring transitions.
+- **Optional BYOK AI Assistant (Zero Bloat):** Connect your own API Key (Gemini, OpenAI, Anthropic, or OpenAI-compatible local endpoints) with explicit green **`¿Confirmar?`** activation (clearing the key disables all AI UI instantly), animated Home chat, bottom-left mini-chat drawer, tutorial, and 26 live editing/PDF/OCR tools.
+- **Native Glass UI (Windows 11):** Frameless window with native *Mica/Acrylic* vibrancy, unified drag-region title bar, custom glass window controls, *Obsidian Glass* dark & *Frosted Paper* light themes, frosted tooltips, bespoke SVG icons, and glass-themed stag brand assets.
 
 ## Download & Installation (Windows)
 
@@ -50,23 +49,23 @@ Zero Python runtime, zero telemetry, zero subscriptions, and no file size limits
 
 ### Prerequisites
 - **Node.js** 22+ and `npm`
-- **Rust** (`rustup`, MSVC toolchain) + **Visual Studio Build Tools** (C++ desktop workload + Windows SDK)
+- **Rust** 1.92+ (`rustup`, MSVC toolchain) + **Visual Studio Build Tools** (C++ desktop workload + Windows SDK)
 - **Inno Setup 7** *(optional, only to compile `RAlvah_Setup.exe`)*
 
 ### Steps
 ```powershell
 npm install
-npx tauri build --no-bundle
+npm run build
+cargo build --release --manifest-path src-tauri\Cargo.toml --features tauri/custom-protocol
 ```
 
 The release binary is output to `src-tauri\target\release\RAlvah.exe`. To run backend unit tests:
 
 ```powershell
-cd src-tauri
-cargo test --lib
+cargo test --manifest-path src-tauri\Cargo.toml --lib
 ```
 
-To stage the installer payload (`RAlvah.exe`, `DirectML.dll`, `pdfium.dll`, and `resources\models\*`) into `dist\RAlvah` and compile `installer\RAlvah_Setup.exe`:
+To stage the base installer payload (`RAlvah.exe`, `DirectML.dll`, `pdfium.dll`, and the 8 base `PP-OCRv5` files from `src-tauri\resources\models\`) into `dist\RAlvah` and compile `installer\RAlvah_Setup.exe`:
 
 ```powershell
 "C:\Program Files\Inno Setup 7\ISCC.exe" RAlvah_Setup.iss
@@ -76,9 +75,11 @@ To stage the installer payload (`RAlvah.exe`, `DirectML.dll`, `pdfium.dll`, and 
 
 1. **v3.1.0 — High-Fidelity PDF → Document Conversion Engine:** ✅ *Completed* — Unified 4-stage PDFium geometric pipeline for `.docx`, `.odt`, `.html`, `.xlsx`, and `.pptx`.
 2. **v3.2.0 — Optional AI Assistant (BYOK — API Key):** ✅ *Completed* — Lightweight Rust HTTP client (`reqwest` + `rustls`), explicit `¿Confirmar?` activation, animated Glass chat, mini-chat drawer, tutorial, and 26 live tools.
-3. **v3.3.0 — Zero LibreOffice, PP-OCRv5 & Multi-View Studio:** ✅ *Completed* — Pure-Rust `krilla` Office/HTML → PDF & PDF/A-2b engine (`−61.9%` installer size), native ODT/ODP/RTF, multilingual PP-OCRv5, 4-tab + Split View workspace, and integrated Image Viewer/Editor.
-4. **v3.4.0 — Windows Portable Edition:** 📋 *Planned* — Zero-install self-contained portable package with local settings/history stored alongside `RAlvah.exe` (USB-friendly, zero `%APPDATA%` footprint).
-5. **v3.5.0 — Native Linux Edition:** 📋 *Planned* — Cross-platform Linux desktop builds (`.AppImage` / `.deb`) using `libpdfium.so`, CPU-only PP-OCRv5 (no DirectML dependency), and native system font rendering.
+3. **v3.3.0 — Zero LibreOffice, PP-OCRv5 & Multi-View Studio:** ✅ *Completed* — Pure-Rust `krilla` Office/HTML → PDF & PDF/A-2b engine, native ODT/ODP/RTF, multilingual PP-OCRv5, 4-tab + Split View workspace, and integrated Image Viewer/Editor.
+4. **v3.3.5 — Native Rust Viewer/Image Pipeline, Offline Mode & 20-Language i18n:** ✅ *Completed* — Native PDFium viewer (`−1.71 MB` JS, zero `pdfjs-dist`), Rust image editor, atomic Rust AI sessions, offline `WifiOff` indicator, and 20-language + RTL UI.
+5. **v3.4.0 — Engines v0.3.0, 40+ PDF/Print Tools & Optional PP-OCRv6 / Neural Tables:** ✅ *Completed* — Upgraded `ralvah-pdf`, `ralvah-ocr`, and `ralvah-office` to `0.3.0`; added 18 new PDF & print imposition tools (N-up, Booklet, Manual Duplex, Poster, Print Marks, Color/Toner Save, Auto-Crop, Sanitize, Resize, Interleave, Reverse, Blanks, Image Watermark, PDF Overlay, Bookmarks, Attachments, Embedded Images); added PP-OCRv6, PP-DocLayoutV3 + SLANet_plus Markdown/HTML table extraction, 3 extra script packs, and an on-demand Apache 2.0 model manager.
+6. **v3.5.0 — Windows Portable Edition:** 📋 *Planned* — Zero-install self-contained portable package with local settings/history stored alongside `RAlvah.exe` (USB-friendly, zero `%APPDATA%` footprint).
+7. **v3.6.0 — Native Linux Edition:** 📋 *Planned* — Cross-platform Linux desktop builds (`.AppImage` / `.deb`) using `libpdfium.so`, CPU-only PP-OCRv5/v6 (no DirectML dependency), and native system font rendering.
 
 ## License
 
